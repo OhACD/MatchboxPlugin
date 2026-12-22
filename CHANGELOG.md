@@ -31,6 +31,8 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ### Changed
 
+- **Paper 26.3 / Minecraft 26.3 support** — the plugin now builds against Paper API `26.3` (Minecraft 26.3), targets Java 25, and declares `api-version: '26.3'`. Gradle wrapper raised to 9.8.2, run-paper to 3.1.0 and JaCoCo to 0.8.16.
+- **ProtocolLib is optional again at startup** — skin packets and Hunter Vision are isolated behind a guarded loader, so the plugin enables on servers without ProtocolLib (or with a ProtocolLib build that does not load) and uses the particle/direct-profile fallbacks instead of failing with `NoClassDefFoundError`. The unused ProtocolLib packet helpers in Spark Swap were removed.
 - **Project status set to Development** — build is now flagged `DEVELOPMENT` for this cycle.
 - **Game state thread safety hardened** — the alive-player and all-participant sets now use concurrent collections so they can be safely read from the async chat thread without data races.
 - **Session start command guard** — a missing command registration now logs a clear SEVERE message at startup rather than throwing a silent null pointer.

@@ -36,8 +36,8 @@ This page provides technical information for developers working on or integratin
 ## Building the Project
 
 ### Requirements
-- JDK 21 or higher
-- Gradle 8.x (wrapper included)
+- JDK 25 or higher
+- Gradle 9.x (wrapper included)
 
 ### Build Commands
 
@@ -119,7 +119,7 @@ See [Contributing](Contributing) for more details.
 - **Development Policy**: `DEVELOPMENT_POLICY.md` (in repository)
 
 ### External Dependencies
-- **Paper API**: MC 1.21.11 (build against latest)
+- **Paper API**: MC 26.3 (build against latest)
 - **ProtocolLib**: 5.4.0+ (for Hunter Vision packet manipulation)
 
 ### Useful Links
@@ -131,13 +131,13 @@ See [Contributing](Contributing) for more details.
 
 ### IntelliJ IDEA
 1. Import project as Gradle project
-2. Set project SDK to JDK 21
+2. Set project SDK to JDK 25
 3. Enable annotation processing
 4. Run `./gradlew build` to fetch dependencies
 
 ### Eclipse
 1. Import as existing Gradle project
-2. Set JDK 21 as the compiler
+2. Set JDK 25 as the compiler
 3. Run `./gradlew eclipse` to generate Eclipse files
 
 ### VS Code

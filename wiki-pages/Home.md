@@ -20,9 +20,9 @@ One player is secretly the **Spark** (impostor). Everyone else must identify and
 
 ## Requirements
 
-- **Server**: Paper 1.21.11+
-- **Java**: 21+
-- **Dependencies**: ProtocolLib 5.4.0+
+- **Server**: Paper 26.3+
+- **Java**: 25+
+- **Dependencies**: ProtocolLib 5.4.0+ (development build on 26.x)
 - **Players**: 2–20 per game (best with 5–9)
 
 ## Support
@@ -33,6 +33,6 @@ One player is secretly the **Spark** (impostor). Everyone else must identify and
 
 ## Description
 
-A lightweight minigame plugin for Paper (1.21.11+). Matchbox is a recording-proof social deduction game inspired by Among Us, designed for multiplayer servers with session-based gameplay and full configuration support.
+A lightweight minigame plugin for Paper (26.3+). Matchbox is a recording-proof social deduction game inspired by Among Us, designed for multiplayer servers with session-based gameplay and full configuration support.
 
 Use `plugins/Matchbox/config.yml` for configuration and see this wiki for usage and developer notes.
