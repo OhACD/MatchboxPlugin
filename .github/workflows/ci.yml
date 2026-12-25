@@ -264,9 +264,14 @@ jobs:
             samples[FILENAME]++
           }
           END {
-            if (!samples[ARGV[1]] || !samples[ARGV[2]] || !total[ARGV[1]]) {
-              print "::error::Missing session timings or zero baseline average"
+            if (!samples[ARGV[2]]) {
+              print "::error::Candidate run produced no session timings"
               exit 1
+            }
+            # Older baseline revisions may not print timings; there is nothing to compare against.
+            if (!samples[ARGV[1]] || !total[ARGV[1]]) {
+              print "::warning::Baseline run produced no usable session timings; skipping comparison"
+              exit 0
             }
             baseline = total[ARGV[1]] / samples[ARGV[1]]
             candidate = total[ARGV[2]] / samples[ARGV[2]]
