@@ -45,6 +45,7 @@ public class SessionGameContext {
     
     /** Number of consecutive voting phases that ended without elimination */
     private int consecutiveNoEliminationPhases = 0;
+    private boolean winCheckDeferred;
 
     /** Scheduled tasks that should be cancelled when this session ends */
     private final List<BukkitTask> scheduledTasks = new ArrayList<>();
@@ -135,6 +136,14 @@ public class SessionGameContext {
     public void resetNoEliminationPhases() {
         consecutiveNoEliminationPhases = 0;
     }
+
+    public boolean isWinCheckDeferred() {
+        return winCheckDeferred;
+    }
+
+    public void setWinCheckDeferred(boolean winCheckDeferred) {
+        this.winCheckDeferred = winCheckDeferred;
+    }
     
     /**
      * Tracks a scheduled task so it is cancelled when this session ends.
@@ -165,6 +174,7 @@ public class SessionGameContext {
         currentDiscussionLocation = null;
         currentSpawnLocations = null;
         consecutiveNoEliminationPhases = 0;
+        winCheckDeferred = false;
         gameState.clearGameState();
     }
 }

@@ -1416,6 +1416,8 @@ public class GameManager implements GameActionPort {
             e.printStackTrace();
         }
 
+        // Release the debug override after votes have been resolved.
+        context.setWinCheckDeferred(false);
         // Check for win condition after voting
         try {
             if (checkForWin(sessionName)) {
@@ -1768,7 +1770,7 @@ public class GameManager implements GameActionPort {
      */
     public boolean checkForWin(String sessionName) {
         SessionGameContext context = getContext(sessionName);
-        if (context == null) {
+        if (context == null || context.isWinCheckDeferred()) {
             return false;
         }
 

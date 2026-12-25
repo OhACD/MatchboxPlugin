@@ -69,8 +69,8 @@ public class DiscussionPhaseHandler {
             plugin.getLogger().warning("Invalid discussion phase duration: " + seconds);
             return;
         }
-        if (alivePlayerIds == null || alivePlayerIds.isEmpty()) {
-            plugin.getLogger().warning("Cannot start discussion phase with no players");
+        if (alivePlayerIds == null) {
+            plugin.getLogger().warning("Cannot start discussion phase with null player IDs");
             return;
         }
         if (onPhaseEnd == null) {

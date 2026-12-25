@@ -72,6 +72,7 @@ Use setup tools for map authoring and world-local map configs.
 
 - `/matchbox debug`: Print debug state for your session
 - `/matchbox debugstart <session>`: Force-begin for testing
+- `/mb debug eliminate <player> [defer-win]` (`matchbox.admin`): Eliminate an online player by Minecraft account name and put them in spectator mode. Without `defer-win`, the game may end immediately. With it, Matchbox checks for a winner after resolving votes at the end of this round's voting phase.
 
 ## Permissions
 

@@ -4,6 +4,10 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ## [1.0.0] - Unreleased
 
+### Added
+
+- **Mid-round elimination for testing** — admins can use `/mb debug eliminate <player>` to make an online player a spectator immediately. Add `defer-win` to wait until the end of voting before checking for a winner.
+
 ### Fixed
 
 - **Update checker nagged newer builds to "update" to older ones** — versions are now compared numerically, so a server running a version newer than the latest Modrinth upload (e.g. right after a GitHub release) no longer tells players that the older version is "newer". Failed update checks now log a single warning and show "Could not fetch version info" instead of throwing a stack trace on every join.

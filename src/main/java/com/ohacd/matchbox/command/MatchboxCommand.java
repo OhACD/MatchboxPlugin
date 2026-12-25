@@ -89,7 +89,15 @@ public class MatchboxCommand {
                 .then(Commands.literal("cleanup").requires(MatchboxCommand::isAdmin)
                         .executes(run((sender, args) -> handleCleanup(sender), "cleanup")))
                 .then(Commands.literal("debug").requires(MatchboxCommand::isAdmin)
-                        .executes(run((sender, args) -> handleDebug(sender), "debug")))
+                        .executes(run((sender, args) -> handleDebug(sender), "debug"))
+                        .then(Commands.literal("eliminate")
+                                .then(Commands.argument("player", StringArgumentType.word())
+                                        .suggests(MatchboxCommand::suggestOnlinePlayers)
+                                        .executes(ctx -> handleDebugEliminate(ctx.getSource().getSender(),
+                                                StringArgumentType.getString(ctx, "player"), false))
+                                        .then(Commands.literal("defer-win")
+                                                .executes(ctx -> handleDebugEliminate(ctx.getSource().getSender(),
+                                                        StringArgumentType.getString(ctx, "player"), true))))))
                 .then(Commands.literal("skip").requires(MatchboxCommand::isAdmin)
                         .executes(run((sender, args) -> handleSkip(sender), "skip")))
                 .then(createNickCommand())
@@ -534,6 +542,43 @@ public class MatchboxCommand {
 
         return true;
     }
+
+    private int handleDebugEliminate(CommandSender sender, String playerName, boolean deferWin) {
+        Player target = sender.getServer().getPlayerExact(playerName);
+        if (target == null || !target.isOnline()) {
+            sender.sendMessage("§cNo online player named " + playerName + ".");
+            return 0;
+        }
+
+        UUID targetId = target.getUniqueId();
+        SessionGameContext context = gameManager.getContextForPlayer(targetId);
+        if (context == null || !context.getGameState().isGameActive()) {
+            sender.sendMessage("§c" + target.getName() + " is not in an active Matchbox round.");
+            return 0;
+        }
+
+        GamePhase phase = context.getPhaseManager().getCurrentPhase();
+        if (phase != GamePhase.SWIPE && phase != GamePhase.DISCUSSION && phase != GamePhase.VOTING) {
+            sender.sendMessage("§c" + target.getName() + " is not in an active Matchbox round.");
+            return 0;
+        }
+        if (!context.getGameState().isAlive(targetId)) {
+            sender.sendMessage("§c" + target.getName() + " is already eliminated.");
+            return 0;
+        }
+
+        if (phase == GamePhase.VOTING) {
+            context.getVoteManager().removeVotesInvolving(targetId);
+        }
+        if (deferWin) {
+            context.setWinCheckDeferred(true);
+        }
+        gameManager.eliminatePlayer(context.getSessionName(), target);
+        sender.sendMessage("§aEliminated " + target.getName() + " in session '" + context.getSessionName() + "'."
+                + (deferWin ? " Win checks are deferred until voting ends." : ""));
+        return Command.SINGLE_SUCCESS;
+    }
+
     private boolean handleCleanup(CommandSender sender) {
         if (!sender.hasPermission("matchbox.admin")) {
             sender.sendMessage("§cYou don't have permission to use this command.");
@@ -1358,6 +1403,7 @@ public class MatchboxCommand {
         sender.sendMessage("§e/matchbox list §7- List all sessions");
         sender.sendMessage("§e/matchbox cleanup §7- Emergency nametag restore (admin only)");
         sender.sendMessage("§e/matchbox debug §7- Show debug info (admin only)");
+        sender.sendMessage("§e/matchbox debug eliminate <player> [defer-win] §7- Eliminate a player; optionally delay win checks until voting ends (admin only)");
         sender.sendMessage("§e/matchbox debugstart <name> §7- Force begin with debug override (admin only)");
         sender.sendMessage("§e/matchbox skip §7- Skip current phase (admin only)");
     }

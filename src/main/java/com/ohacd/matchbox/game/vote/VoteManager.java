@@ -136,6 +136,21 @@ public class VoteManager {
     }
 
     /**
+     * Discards votes cast by or for a player who is eliminated during voting.
+     */
+    public void removeVotesInvolving(UUID playerId) {
+        Iterator<Map.Entry<UUID, UUID>> iterator = votes.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, UUID> vote = iterator.next();
+            UUID targetId = vote.getValue();
+            if (playerId.equals(vote.getKey()) || playerId.equals(targetId)) {
+                voteCounts.computeIfPresent(targetId, (id, count) -> count == 1 ? null : count - 1);
+                iterator.remove();
+            }
+        }
+    }
+
+    /**
      * Clears all votes (for new voting round).
      */
     public void clearVotes() {
