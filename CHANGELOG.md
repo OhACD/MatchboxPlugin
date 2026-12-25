@@ -2,7 +2,28 @@
 
 All notable changes to the Matchbox plugin will be documented in this file.
 
-## [0.9.8] - In Development
+## [0.9.9] - 2026-12-25
+
+**Community +** — Stable build.
+
+### Added
+
+- **Role reveal screen at game start** — right after the opening `ROUND 1` title, each player now sees a title telling them their role (`You are the SPARK` / `You are the MEDIC` / `You are INNOCENT`, colour-coded to match the role paper) with a prompt to check their inventory for details. It only shows on the first round, and is skipped if the game ends or the player is eliminated or disconnects before it appears.
+
+### Fixed
+
+- **Sign-mode gear bypassed block protection during SWIPE** — the sign-placement exemption treated the sign-mode axe as a sign and never checked which block was clicked, so players holding sign-mode gear could open chests, barrels, furnaces and crafting tables, toggle doors and levers, and edit other players' signs. The exemption now applies only to the sign-mode sign, in the main hand, against blocks that have no right-click behaviour of their own (fences are still allowed). Flower pot manipulation is also blocked for in-game players through Paper's dedicated pot event.
+
+### Changed
+
+- **`/matchbox` uses Paper's Brigadier command API** — the command is now registered through Paper's lifecycle `COMMANDS` event instead of `plugin.yml`. Players get suggestions as they type (subcommands, session names, confirm/overwrite options) and invalid input is highlighted in red before sending. Seat numbers and spawn indexes are validated as whole numbers of 1 or more. Admin-only subcommands are hidden from players without `matchbox.admin`. Unknown subcommands now show Minecraft's standard "Unknown or incomplete command" error instead of the help list; `/mb` on its own still shows help. The admin form `/mb nick <player> <nick>` is no longer accepted from non-admins, who previously had the second argument silently ignored. Aliases `/mb` and `/mbox` are unchanged.
+- **Matchbox API threading contract** — live session reads and writes now reject off-thread calls, including from async chat processors. Integrations should schedule those calls on Paper's primary server thread. `toString()` on `ApiGameSession` and `PhaseController` stays safe from any thread and reports live state as `unknown` off-thread. Duplicate session creation no longer replaces an existing session, even when requests arrive together.
+- **CI verifies every pull request's plugin JAR** — the build job no longer waits on a push-only job, the packaged `plugin.yml` version and main class are checked, stress tests are required rather than advisory, and `v*` release tags must match the Gradle version.
+- **Project status set to Stable** — build is now flagged `STABLE` for this release.
+
+---
+
+## [0.9.8] - 2026-12-25
 
 **Community +** — Development build. Full robustness and reliability sweep.
 
@@ -17,7 +38,6 @@ All notable changes to the Matchbox plugin will be documented in this file.
 - **Sign blocks visible to players in other worlds** — when a sign-mode sign was removed, it was hidden using the global online player list instead of only players in the same world. Players in other worlds could receive spurious block-removal packets.
 - **Nick save delays risked data loss on shutdown** — nick changes were written to disk synchronously on every call. The save is now batched: changes are written once per second and a final guaranteed flush runs at shutdown so no nick is ever lost.
 - **Flower pot duplication with sign in hand** — right-clicking a flower pot while holding a sign-mode sign during the SWIPE phase was not being blocked, allowing players to duplicate plants. The interaction is now always cancelled for flower pots regardless of what is in hand.
-- **Sign-mode gear bypassed block protection during SWIPE** — the sign-placement exemption treated the sign-mode axe as a sign and never checked which block was clicked, so players holding sign-mode gear could open chests, barrels, furnaces and crafting tables, toggle doors and levers, and edit other players' signs. The exemption now applies only to the sign-mode sign, in the main hand, against blocks that have no right-click behaviour of their own (fences are still allowed). Flower pot manipulation is also blocked for in-game players through Paper's dedicated pot event.
 - **Game items and effects could persist briefly after a game ended** — phase timers (swipe countdown, discussion timer, voting timer) were cancelled after players had already started being restored, leaving a window where a timer callback could fire mid-restore and hand out game items or trigger a phase transition on a player being returned to their pre-game state. Timers are now cancelled before any player restoration begins.
 - **Event listeners remained active during game teardown** — the game phase was not updated to `ENDED` until after all cleanup had run, so event listeners that gate on phase could fire on players mid-restore during game end. The phase is now set to `ENDED` at the very start of teardown.
 - **Spurious server warning logged when a session ended naturally** — if two players disconnected in quick succession and the first disconnect fully ended the session, a false "Cannot end game" warning was logged when the second disconnect's handler ran (the context was already gone). This was a false alarm with no impact on players, but it obscured real warnings. The log entry is now an informational message that correctly identifies the already-ended state.
@@ -36,9 +56,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 - **ProtocolLib is optional again at startup** — skin packets and Hunter Vision are isolated behind a guarded loader, so the plugin enables on servers without ProtocolLib (or with a ProtocolLib build that does not load) and uses the particle/direct-profile fallbacks instead of failing with `NoClassDefFoundError`. The unused ProtocolLib packet helpers in Spark Swap were removed.
 - **Project status set to Development** — build is now flagged `DEVELOPMENT` for this cycle.
 - **Game state thread safety hardened** — the alive-player and all-participant sets now use concurrent collections so they can be safely read from the async chat thread without data races.
-- **Matchbox API threading contract** — live session reads and writes now reject off-thread calls, including from async chat processors. Integrations should schedule those calls on Paper's primary server thread. `toString()` on `ApiGameSession` and `PhaseController` stays safe from any thread and reports live state as `unknown` off-thread. Duplicate session creation no longer replaces an existing session, even when requests arrive together.
-- **CI verifies every pull request's plugin JAR** — the build job no longer waits on a push-only job, the packaged `plugin.yml` version and main class are checked, stress tests are required rather than advisory, and `v*` release tags must match the Gradle version.
-- **`/matchbox` uses Paper's Brigadier command API** — the command is now registered through Paper's lifecycle `COMMANDS` event instead of `plugin.yml`. Players get suggestions as they type (subcommands, session names, confirm/overwrite options) and invalid input is highlighted in red before sending. Seat numbers and spawn indexes are validated as whole numbers of 1 or more. Admin-only subcommands are hidden from players without `matchbox.admin`. Unknown subcommands now show Minecraft's standard "Unknown or incomplete command" error instead of the help list; `/mb` on its own still shows help. The admin form `/mb nick <player> <nick>` is no longer accepted from non-admins, who previously had the second argument silently ignored. Aliases `/mb` and `/mbox` are unchanged.
+- **Session start command guard** — a missing command registration now logs a clear SEVERE message at startup rather than throwing a silent null pointer.
 
 ---
 

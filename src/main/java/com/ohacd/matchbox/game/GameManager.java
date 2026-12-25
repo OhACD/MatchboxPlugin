@@ -31,6 +31,7 @@ import com.ohacd.matchbox.game.utils.ParticleUtils;
 import com.ohacd.matchbox.game.utils.PlayerBackup;
 import com.ohacd.matchbox.game.utils.PlayerNameUtils;
 import com.ohacd.matchbox.game.utils.Role;
+import com.ohacd.matchbox.game.utils.RoleRevealScreen;
 import com.ohacd.matchbox.game.utils.Managers.InventoryManager;
 import com.ohacd.matchbox.game.utils.Managers.NameTagManager;
 import com.ohacd.matchbox.game.vote.DynamicVotingThreshold;
@@ -61,6 +62,7 @@ public class GameManager implements GameActionPort {
 
     // Core systems (shared across all sessions)
     private final MessageUtils messageUtils;
+    private final RoleRevealScreen roleRevealScreen;
     private final SwipePhaseHandler swipePhaseHandler;
     private final DiscussionPhaseHandler discussionPhaseHandler;
     private final VotingPhaseHandler votingPhaseHandler;
@@ -114,6 +116,7 @@ public class GameManager implements GameActionPort {
         // Initialize shared systems
         this.configManager = new ConfigManager(plugin);
         this.messageUtils = new MessageUtils(plugin);
+        this.roleRevealScreen = new RoleRevealScreen(messageUtils);
         this.swipePhaseHandler = new SwipePhaseHandler(plugin, messageUtils);
         this.discussionPhaseHandler = new DiscussionPhaseHandler(plugin, messageUtils, configManager);
         this.votingPhaseHandler = new VotingPhaseHandler(plugin, messageUtils);
@@ -492,6 +495,12 @@ public class GameManager implements GameActionPort {
         lifecycleManager.startNewRound(context, sessionName);
         sessionFlowLogger.incrementRound(sessionName);
         sessionFlowLogger.record(sessionName, "ROUND", "Round " + gameState.getCurrentRound() + " started", null, null, Map.of("round", String.valueOf(gameState.getCurrentRound())));
+
+        if (gameState.getCurrentRound() == 1) {
+            Bukkit.getScheduler().runTaskLater(plugin,
+                    () -> roleRevealScreen.show(gameState, uuid -> getPlayer(uuid)),
+                    RoleRevealScreen.DELAY_TICKS);
+        }
 
         // Reapply skins based on config settings to ensure consistency
         Collection<Player> alivePlayers = swipePhaseHandler.getAlivePlayerObjects(gameState.getAlivePlayerIds());
