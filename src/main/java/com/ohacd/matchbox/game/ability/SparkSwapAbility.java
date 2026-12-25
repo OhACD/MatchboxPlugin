@@ -1,8 +1,5 @@
 package com.ohacd.matchbox.game.ability;
 
-import com.comphenix.protocol.PacketType;
-import com.comphenix.protocol.ProtocolLibrary;
-import com.comphenix.protocol.events.PacketContainer;
 import com.ohacd.matchbox.game.SessionGameContext;
 import com.ohacd.matchbox.game.state.GameState;
 import com.ohacd.matchbox.game.utils.GamePhase;
@@ -242,66 +239,6 @@ public class SparkSwapAbility implements AbilityHandler {
 
         } catch (Exception ex) {
             plugin.getLogger().warning("Spark Swap failed: " + ex.getMessage());
-        }
-    }
-
-    /**
-     * Sends a spawn packet to the target and all viewers.
-     * NOTE: kept for backward-compatibility / future use but unused by current hide/show implementation.
-     * @param target
-     * @param viewers
-     */
-    @SuppressWarnings("unused")
-    private void sendSpawn(Player target, List<Player> viewers) {
-        PacketContainer spawn = ProtocolLibrary.getProtocolManager()
-                .createPacket(PacketType.Play.Server.SPAWN_ENTITY);
-
-        spawn.getUUIDs().write(0, target.getUniqueId());
-        spawn.getIntegers().write(0, target.getEntityId());
-
-        spawn.getDoubles().write(0, target.getLocation().getX());
-        spawn.getDoubles().write(1, target.getLocation().getY());
-        spawn.getDoubles().write(2, target.getLocation().getZ());
-
-        spawn.getBytes().write(0, (byte) (target.getLocation().getYaw() * 256F / 360F));
-        spawn.getBytes().write(1, (byte) (target.getLocation().getPitch() * 256F / 360F));
-
-        PacketContainer metadata = ProtocolLibrary.getProtocolManager()
-                .createPacket(PacketType.Play.Server.ENTITY_METADATA);
-
-        // WrappedDataWatcher 
-        // metadata.getIntegers().write(0, target.getEntityId());
-        // metadata.getWatchableCollectionModifier().write(0, WrappedDataWatcher.getEntityWatcher(target).getWatchableObjects());
-
-        for (Player viewer : viewers) {
-            try {
-                ProtocolLibrary.getProtocolManager().sendServerPacket(viewer, spawn);
-                ProtocolLibrary.getProtocolManager().sendServerPacket(viewer, metadata);
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        }
-    }
-
-    /**
-     * Sends a destroy packet to the target and all viewers.
-     * NOTE: kept for backward-compatibility / future use but unused by current hide/show implementation.
-     * @param target
-     * @param viewers
-     */
-    @SuppressWarnings("unused")
-    private void sendDestroy(Player target, List<Player> viewers) {
-        PacketContainer destroy = ProtocolLibrary.getProtocolManager()
-                .createPacket(PacketType.Play.Server.ENTITY_DESTROY);
-
-        destroy.getIntLists().write(0, Collections.singletonList(target.getEntityId()));
-
-        for (Player viewer : viewers) {
-            try {
-                ProtocolLibrary.getProtocolManager().sendServerPacket(viewer, destroy);
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
         }
     }
 

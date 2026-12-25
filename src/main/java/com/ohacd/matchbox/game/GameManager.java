@@ -137,7 +137,7 @@ public class GameManager implements GameActionPort {
                 return new ProtocolLibHunterVisionAdapter(plugin);
             }
             plugin.getLogger().warning("ProtocolLib not detected. Hunter Vision will use particle fallback.");
-        } catch (Exception e) {
+        } catch (Throwable e) {
             plugin.getLogger().warning("Unable to initialize ProtocolLib Hunter Vision (" + e.getMessage() + "). Using fallback.");
         }
         return new FallbackHunterVisionAdapter(plugin);

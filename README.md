@@ -1,4 +1,4 @@
-**Tags:** Paper, Minecraft 1.21.11, Minigame, Social Deduction, Plugin
+**Tags:** Paper, Minecraft 26.3, Minigame, Social Deduction, Plugin
 
 # Matchbox — Social Deduction Minigame for Paper
 
@@ -70,7 +70,7 @@ The game repeats until either:
 
 1. Download:
    - `Matchbox.jar`
-   - `ProtocolLib-5.4.0.jar`
+   - `ProtocolLib.jar` (on 26.x use a ProtocolLib development build; the 5.4.0 release supports up to 1.21.8)
 2. Place both in your server’s `plugins/` folder
 3. Download the official **M4tchb0x map**  
    https://www.planetminecraft.com/project/m4tchb0x-maps/
@@ -86,7 +86,7 @@ The plugin ships with a fully pre-configured default setup for the M4tchb0x map:
 You can start playing immediately or customize everything in-game.
 
 **Requirements:**  
-Paper 1.21.11 · Java 21+ · 2–20 players
+Paper 26.3 · Java 25+ · 2–20 players
 
 ---
 
