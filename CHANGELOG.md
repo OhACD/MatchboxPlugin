@@ -2,6 +2,12 @@
 
 All notable changes to the Matchbox plugin will be documented in this file.
 
+## [1.0.0] - Unreleased
+
+### Fixed
+
+- **Update checker nagged newer builds to "update" to older ones** — versions are now compared numerically, so a server running a version newer than the latest Modrinth upload (e.g. right after a GitHub release) no longer tells players that the older version is "newer". Failed update checks now log a single warning and show "Could not fetch version info" instead of throwing a stack trace on every join.
+
 ## [0.9.9] - 2026-12-25
 
 **Community +** — Stable build.

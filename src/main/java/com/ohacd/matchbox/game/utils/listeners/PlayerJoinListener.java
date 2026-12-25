@@ -84,8 +84,8 @@ public class PlayerJoinListener implements Listener {
                             return;
                         }
 
-                        if (currentVersion.equalsIgnoreCase(latest)) {
-                            player.sendMessage("§aYou're all good and running the latest version! (" + latest + ")");
+                        if (CheckProjectVersion.isUpToDate(currentVersion, latest)) {
+                            player.sendMessage("§aYou're all good and running the latest version! (" + currentVersion + ")");
                         } else {
                             player.sendMessage("§eA newer version available: §b" + latest);
                             player.sendMessage("§eYou are currently on: §c" + currentVersion);
