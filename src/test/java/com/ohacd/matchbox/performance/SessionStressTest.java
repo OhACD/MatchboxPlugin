@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -60,10 +61,13 @@ public class SessionStressTest {
         for (int i = 0; i < sessionCount; i++) {
             long start = System.nanoTime();
             SessionCreationResult result = startSession("perf-session-" + i, 2);
-            long durationMillis = (System.nanoTime() - start) / 1_000_000;
+            long durationNanos = System.nanoTime() - start;
+            long durationMillis = durationNanos / 1_000_000;
             if (result.isSuccess()) {
                 metrics.recordSuccess("Session Creation", durationMillis);
                 successCount++;
+                // CI's performance-regression-check parses this line.
+                System.out.printf(Locale.ROOT, "Session %d created in %.3fms%n", i, durationNanos / 1_000_000.0);
             } else {
                 metrics.recordFailure("Session Creation", durationMillis);
                 System.out.println("Session " + i + " failed: " + result.getErrorMessage());

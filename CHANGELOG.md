@@ -36,6 +36,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 - **Project status set to Development** — build is now flagged `DEVELOPMENT` for this cycle.
 - **Game state thread safety hardened** — the alive-player and all-participant sets now use concurrent collections so they can be safely read from the async chat thread without data races.
 - **Matchbox API threading contract** — live session reads and writes now reject off-thread calls, including from async chat processors. Integrations should schedule those calls on Paper's primary server thread. `toString()` on `ApiGameSession` and `PhaseController` stays safe from any thread and reports live state as `unknown` off-thread. Duplicate session creation no longer replaces an existing session, even when requests arrive together.
+- **CI verifies every pull request's plugin JAR** — the build job no longer waits on a push-only job, the packaged `plugin.yml` version and main class are checked, stress tests are required rather than advisory, and `v*` release tags must match the Gradle version.
 - **Session start command guard** — a missing command registration now logs a clear SEVERE message at startup rather than throwing a silent null pointer.
 
 ---

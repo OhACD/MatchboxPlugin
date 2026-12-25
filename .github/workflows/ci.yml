@@ -44,9 +44,20 @@ jobs:
     - name: Run verification suite
       run: ./gradlew clean check jacocoTestReport --warning-mode all --info
 
-    - name: Run performance tests
-      run: ./gradlew test --tests "*StressTest*" --info
-      continue-on-error: true  # Performance tests may have timing variations
+    - name: Publish performance report
+      if: always()
+      run: |
+        report=$(find build/reports/performance -name '*.txt' -type f 2>/dev/null | sort | tail -1)
+        if [ -z "$report" ]; then
+          echo "No performance report was produced." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        {
+          echo '### Session stress test report'
+          echo '```'
+          cat "$report"
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload test results
       uses: actions/upload-artifact@v4
@@ -59,68 +70,11 @@ jobs:
           build/test-results/
           build/reports/performance/
 
-  performance-analysis:
-    runs-on: ubuntu-latest
-    needs: test
-    if: github.event_name == 'push'
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Set up JDK 25
-      uses: actions/setup-java@v4
-      with:
-        java-version: '25'
-        distribution: 'temurin'
-
-    - name: Make gradlew executable
-      run: chmod +x ./gradlew
-
-    - name: Download performance reports
-      uses: actions/download-artifact@v4
-      with:
-        name: test-results-java-25
-        path: build/reports/
-
-    - name: Analyze performance metrics
-      run: |
-        echo "📊 Performance Analysis Report"
-        echo "================================"
-
-        # Check if performance reports exist
-        if [ -d "build/reports/performance" ]; then
-          echo "✅ Performance reports found"
-          ls -la build/reports/performance/
-
-          # Analyze latest performance report
-          LATEST_REPORT=$(find build/reports/performance -name "*.txt" -type f -printf '%T@ %p\n' | sort -n | tail -1 | cut -f2- -d" ")
-          if [ -n "$LATEST_REPORT" ]; then
-            echo "📈 Latest Performance Report: $LATEST_REPORT"
-            echo "---"
-            cat "$LATEST_REPORT"
-            echo "---"
-
-            # Check for performance issues
-            if grep -q "❌ Poor" "$LATEST_REPORT"; then
-              echo "🚨 CRITICAL: Performance regression detected!"
-              exit 1
-            elif grep -q "⚠️" "$LATEST_REPORT"; then
-              echo "⚠️ WARNING: Performance issues detected"
-            else
-              echo "✅ Performance within acceptable limits"
-            fi
-          fi
-        else
-          echo "⚠️ No performance reports found - running basic performance test"
-
-          # Run a quick performance test if no reports exist
-          ./gradlew test --tests "SessionStressTest.shouldHandleTenConcurrentSessions" --quiet
-        fi
-
   build:
     runs-on: ubuntu-latest
-    needs: [test, performance-analysis]
+    needs: test
+    outputs:
+      version: ${{ steps.package.outputs.version }}
 
     steps:
     - name: Checkout code
@@ -146,15 +100,41 @@ jobs:
       run: chmod +x ./gradlew
 
     - name: Build plugin JAR
-      run: ./gradlew build -x test  # Skip tests since we already ran them
+      run: ./gradlew assemble  # Tests already ran in the test job
 
-    - name: Verify JAR contents
+    - name: Verify plugin JAR
+      id: package
+      shell: bash
       run: |
-        echo "📦 Plugin JAR contents:"
-        java -jar build/libs/Matchbox-*.jar --version 2>/dev/null || echo "JAR created successfully"
+        version=$(./gradlew -q properties --property version | sed -n 's/^version: //p')
+        if [ -z "$version" ]; then
+          echo "::error::Could not determine the project version from Gradle"
+          exit 1
+        fi
+        jar="build/libs/Matchbox-${version}.jar"
+        if [ ! -f "$jar" ]; then
+          echo "::error::Expected plugin JAR $jar was not built"
+          exit 1
+        fi
 
-        echo "📊 JAR file details:"
+        descriptor=$(unzip -p "$jar" plugin.yml)
+        if ! grep -qxF "version: '${version}'" <<< "$descriptor"; then
+          echo "::error::plugin.yml in $jar does not declare version ${version}"
+          exit 1
+        fi
+        if grep -qF '${' <<< "$descriptor"; then
+          echo "::error::plugin.yml in $jar contains unexpanded placeholders"
+          exit 1
+        fi
+        main=$(sed -nE 's/^main: *//p' <<< "$descriptor")
+        if [ -z "$main" ] || ! unzip -l "$jar" "${main//.//}.class" > /dev/null; then
+          echo "::error::Main class '${main}' declared in plugin.yml is missing from $jar"
+          exit 1
+        fi
+
+        echo "Verified $jar (version ${version}, main ${main})"
         ls -la build/libs/
+        echo "version=${version}" >> "$GITHUB_OUTPUT"
 
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
@@ -171,6 +151,15 @@ jobs:
       contents: write
 
     steps:
+    - name: Verify tag matches project version
+      env:
+        PROJECT_VERSION: ${{ needs.build.outputs.version }}
+      run: |
+        if [ "${GITHUB_REF_NAME}" != "v${PROJECT_VERSION}" ]; then
+          echo "::error::Tag ${GITHUB_REF_NAME} does not match project version v${PROJECT_VERSION}"
+          exit 1
+        fi
+
     - name: Checkout code
       uses: actions/checkout@v4
 
@@ -199,7 +188,8 @@ jobs:
           ### ✅ Quality Assurance
           - Gradle check passed
           - JaCoCo coverage verification passed
-          - Performance smoke tests completed
+          - Session stress tests passed
+          - Plugin JAR descriptor verified
 
           ### 📦 Assets
           - Plugin JAR file attached
@@ -268,7 +258,7 @@ jobs:
     - name: Compare performance
       run: |
         awk '
-          /^[[:space:]]*Session [0-9]+ created in [0-9]+ms[[:space:]]*$/ {
+          /^[[:space:]]*Session [0-9]+ created in [0-9]+(\.[0-9]+)?ms[[:space:]]*$/ {
             sub(/ms$/, "", $5)
             total[FILENAME] += $5
             samples[FILENAME]++
