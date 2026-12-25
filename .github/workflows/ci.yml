@@ -217,74 +217,72 @@ jobs:
     if: github.event_name == 'pull_request'
 
     steps:
+    - name: Checkout base branch
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.base.sha }}
+
+    - name: Read baseline Java version
+      id: baseline-java
+      run: |
+        version=$(sed -nE 's/^def targetJavaVersion = ([0-9]+)$/\1/p' build.gradle)
+        if [[ ! "$version" =~ ^[0-9]+$ ]]; then
+          echo "::error::Could not determine the baseline Java version from build.gradle"
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Set up baseline JDK
+      uses: actions/setup-java@v4
+      with:
+        java-version: ${{ steps.baseline-java.outputs.version }}
+        distribution: 'temurin'
+
+    - name: Run baseline performance test
+      shell: bash
+      run: |
+        chmod +x ./gradlew
+        ./gradlew test --tests "SessionStressTest.shouldHandleFiftyConcurrentSessionsWithPerformanceMonitoring" --info 2>&1 |
+          tee "$RUNNER_TEMP/baseline_performance.log"
+
+    - name: Checkout PR branch
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+
     - name: Set up JDK 25
       uses: actions/setup-java@v4
       with:
         java-version: '25'
         distribution: 'temurin'
 
-    - name: Checkout base branch
-      uses: actions/checkout@v4
-      with:
-        ref: ${{ github.base_ref }}
-
-    - name: Make gradlew executable
-      run: chmod +x ./gradlew
-
-    - name: Run baseline performance test
-      run: |
-        echo "📊 Running baseline performance test on ${{ github.base_ref }}"
-        ./gradlew test --tests "SessionStressTest.shouldHandleTenConcurrentSessions" --quiet --info > baseline_performance.log 2>&1
-
-        # Extract key metrics from baseline
-        BASELINE_TIME=$(grep "Session.*created in" baseline_performance.log | grep -oP '\d+ ms' | awk '{sum+=$1} END {print sum/NR}')
-        echo "BASELINE_AVG_TIME=$BASELINE_TIME" >> $GITHUB_ENV
-
-    - name: Checkout PR branch
-      uses: actions/checkout@v4
-      with:
-        ref: ${{ github.head_ref }}
-
-    - name: Make gradlew executable
-      run: chmod +x ./gradlew
-
     - name: Run PR performance test
+      shell: bash
       run: |
-        echo "📊 Running PR performance test on ${{ github.head_ref }}"
-        ./gradlew test --tests "SessionStressTest.shouldHandleTenConcurrentSessions" --quiet --info > pr_performance.log 2>&1
-
-        # Extract key metrics from PR
-        PR_TIME=$(grep "Session.*created in" pr_performance.log | grep -oP '\d+ ms' | awk '{sum+=$1} END {print sum/NR}')
-        echo "PR_AVG_TIME=$PR_TIME" >> $GITHUB_ENV
+        chmod +x ./gradlew
+        ./gradlew test --tests "SessionStressTest.shouldHandleFiftyConcurrentSessionsWithPerformanceMonitoring" --info 2>&1 |
+          tee "$RUNNER_TEMP/pr_performance.log"
 
     - name: Compare performance
       run: |
-        echo "📈 Performance Comparison"
-        echo "========================"
-        echo "Baseline (${{ github.base_ref }}): ${{ env.BASELINE_AVG_TIME }}ms average"
-        echo "PR (${{ github.head_ref }}): ${{ env.PR_AVG_TIME }}ms average"
-
-        # Calculate performance change
-        if [ -n "${{ env.BASELINE_AVG_TIME }}" ] && [ -n "${{ env.PR_AVG_TIME }}" ]; then
-          BASELINE="${{ env.BASELINE_AVG_TIME }}"
-          PR="${{ env.PR_AVG_TIME }}"
-
-          # Calculate percentage change
-          if (( $(echo "$BASELINE > 0" | bc -l) )); then
-            CHANGE=$(echo "scale=2; (($PR - $BASELINE) / $BASELINE) * 100" | bc -l)
-            echo "Performance change: ${CHANGE}%"
-
-            # Check for significant regression
-            if (( $(echo "$CHANGE > 25" | bc -l) )); then
-              echo "🚨 SIGNIFICANT PERFORMANCE REGRESSION: +${CHANGE}% slower"
-              echo "This PR introduces a performance regression that should be addressed."
+        awk '
+          /^[[:space:]]*Session [0-9]+ created in [0-9]+ms[[:space:]]*$/ {
+            sub(/ms$/, "", $5)
+            total[FILENAME] += $5
+            samples[FILENAME]++
+          }
+          END {
+            if (!samples[ARGV[1]] || !samples[ARGV[2]] || !total[ARGV[1]]) {
+              print "::error::Missing session timings or zero baseline average"
               exit 1
-            elif (( $(echo "$CHANGE < -10" | bc -l) )); then
-              echo "✅ PERFORMANCE IMPROVEMENT: ${CHANGE}% faster"
-            else
-              echo "✅ Performance change within acceptable range: ${CHANGE}%"
-            fi
-          fi
-        else
-          echo "⚠️ Could not calculate performance change - missing metrics"
-        fi
+            }
+            baseline = total[ARGV[1]] / samples[ARGV[1]]
+            pr = total[ARGV[2]] / samples[ARGV[2]]
+            printf "Baseline: %.2f ms average\nPR: %.2f ms average\n", baseline, pr
+            printf "Performance change: %+.2f%%\n", 100 * (pr - baseline) / baseline
+            if (pr > baseline * 1.25) {
+              print "::error::Session creation is more than 25% slower"
+              exit 1
+            }
+          }
+        ' "$RUNNER_TEMP/baseline_performance.log" "$RUNNER_TEMP/pr_performance.log"

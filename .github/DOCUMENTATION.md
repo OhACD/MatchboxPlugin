@@ -47,6 +47,8 @@ Wiki-ready markdown files for the GitHub Wiki:
 
 ## Documentation Maintenance
 
+Generate public API Javadoc locally with `./gradlew javadoc`. GitHub Actions does not publish Javadoc.
+
 ### When to Update Which Files
 
 **For feature changes or bug fixes:**
