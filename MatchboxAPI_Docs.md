@@ -473,7 +473,7 @@ public class ChatIntegrationPlugin extends JavaPlugin {
             public void onGameStart(GameStartEvent event) {
                 // Register custom chat processor for this session
                 chatManager.registerCustomProcessor(event.getSessionName(),
-                    new CustomChatProcessor(event.getSessionName()));
+                    new CustomChatProcessor());
             }
 
             @Override
@@ -494,33 +494,15 @@ public class ChatIntegrationPlugin extends JavaPlugin {
 }
 
 public class CustomChatProcessor implements ChatProcessor {
-    private final String sessionName;
-
-    public CustomChatProcessor(String sessionName) {
-        this.sessionName = sessionName;
-    }
-
     @Override
     public ChatProcessingResult process(ChatMessage message) {
-        // Add custom formatting based on player role
-        Optional<Role> role = MatchboxAPI.getPlayerRole(message.sender());
-        Component prefix = Component.empty();
-
-        if (role.isPresent()) {
-            prefix = switch (role.get()) {
-                case SPARK -> Component.text("[SPARK] ").color(NamedTextColor.RED);
-                case MEDIC -> Component.text("[MEDIC] ").color(NamedTextColor.GREEN);
-                case INNOCENT -> Component.text("[INNOCENT] ").color(NamedTextColor.BLUE);
-            };
+        if (message.isAlivePlayer()) {
+            return ChatProcessingResult.allow(message);
         }
 
-        // Add spectator indicator
-        if (!message.isAlivePlayer()) {
-            prefix = prefix.append(Component.text("[SPECTATOR] ").color(NamedTextColor.GRAY));
-        }
-
-        Component newMessage = prefix.append(message.formattedMessage());
-        return ChatProcessingResult.allowModified(message.withFormattedMessage(newMessage));
+        Component formatted = Component.text("[SPECTATOR] ", NamedTextColor.GRAY)
+            .append(message.formattedMessage());
+        return ChatProcessingResult.allowModified(message.withFormattedMessage(formatted));
     }
 }
 ```
@@ -632,13 +614,30 @@ private class MyEventListener implements MatchboxEventListener {
 - `"random"` - Random selection
 - `"healing_sight"` - Healing Sight ability
 
-## Thread Safety
+## Threading
 
-The API is designed to be thread-safe:
-- All collections are thread-safe (ConcurrentHashMap, etc.)
-- Operations are atomic where possible
-- Event dispatching is synchronized
-- Session operations include proper synchronization
+Read and modify live Matchbox sessions only on Paper's primary server thread.
+This includes session lookups, player and phase queries, log/statistics retrieval,
+session validation and creation, and chat processor registration. These methods
+throw `IllegalStateException` when called off-thread. Schedule work using your own
+plugin instance, and consume any live session objects inside the scheduled task:
+
+```java
+Bukkit.getScheduler().runTask(myPlugin, () ->
+    MatchboxAPI.getSession("arena1").ifPresent(session ->
+        myPlugin.getLogger().info(session.getStatusDescription())));
+```
+
+You can create and configure a builder off-thread, but do not use the same builder
+concurrently. Listener registration, removal, and listing are safe off-thread.
+Read log or statistics snapshots on the primary thread; you can process the
+returned snapshot elsewhere. A collection of live sessions or Bukkit players is
+not made thread-safe by being unmodifiable.
+
+`ChatProcessor.process` runs on Paper's asynchronous chat thread. Base immediate
+allow, modify, or deny decisions on `ChatMessage` metadata or thread-safe data
+you maintain separately. Do not query live Matchbox sessions from a processor;
+schedule any side effects that need server access with `runTask` instead.
 
 ## Version Compatibility
 

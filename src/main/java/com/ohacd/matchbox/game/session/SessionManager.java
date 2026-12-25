@@ -1,14 +1,14 @@
 package com.ohacd.matchbox.game.session;
 
 import java.util.*;
-
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * Manages all game sessions.
  */
 public class SessionManager {
-    private final Map<String, GameSession> sessions = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, GameSession> sessions = new ConcurrentHashMap<>();
 
     /**
      * Creates a new game session.
@@ -18,16 +18,8 @@ public class SessionManager {
             return null;
         }
         String key = name.toLowerCase();
-        if (sessions.containsKey(key)) {
-            return null; // Session already exists
-        }
-        try {
-            GameSession session = new GameSession(name);
-            sessions.put(key, session);
-            return session;
-        } catch (IllegalArgumentException e) {
-            return null; // Invalid session name
-        }
+        GameSession session = new GameSession(name);
+        return sessions.putIfAbsent(key, session) == null ? session : null;
     }
 
     /**

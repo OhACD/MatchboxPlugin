@@ -16,8 +16,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.Collection;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -43,6 +46,53 @@ public class MatchboxAPITest {
         
         // Assert
         assertThat(builder).isNotNull();
+    }
+
+    @Test
+    void shouldRejectLiveSessionOperationsOffThePrimaryThread() throws Exception {
+        Player player = MockBukkitFactory.createMockPlayer();
+        Location spawn = MockBukkitFactory.createMockLocation();
+        SessionBuilder builder = MatchboxAPI.createSessionBuilder("existing-session")
+            .withPlayers(player)
+            .withSpawnPoints(spawn);
+        ApiGameSession session = builder.createSessionOnly().orElseThrow();
+        PhaseController phases = session.getPhaseController();
+        SessionBuilder another = MatchboxAPI.createSessionBuilder("another-session")
+            .withPlayers(player)
+            .withSpawnPoints(spawn);
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            executor.submit(() -> assertAll(
+                () -> assertThatIllegalStateException()
+                    .isThrownBy(() -> MatchboxAPI.getSession(session.getName()))
+                    .withMessageContaining("primary server thread"),
+                () -> assertThrows(IllegalStateException.class, () -> MatchboxAPI.endSession(session.getName())),
+                () -> assertThrows(IllegalStateException.class, () -> MatchboxAPI.clearChatProcessors(session.getName())),
+                () -> assertThrows(IllegalStateException.class, another::createSessionOnly),
+                () -> assertThrows(IllegalStateException.class, another::startWithResult),
+                () -> assertThrows(IllegalStateException.class, session::getPlayers),
+                () -> assertThrows(IllegalStateException.class, session::endGame),
+                () -> assertThrows(IllegalStateException.class, phases::getCurrentPhase),
+                () -> assertThrows(IllegalStateException.class, phases::skipToNextPhase),
+                () -> assertThat(session.toString()).contains(session.getName(), "active=unknown"),
+                () -> assertThat(phases.toString()).contains("currentPhase=unknown")
+            )).get(5, TimeUnit.SECONDS);
+        }
+
+        assertThat(MatchboxAPI.getAllSessions()).containsExactly(session);
+    }
+
+    @Test
+    void shouldAllowRegisteringEventListenersOffThePrimaryThread() throws Exception {
+        MatchboxEventListener listener = new MatchboxEventListener() {};
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            executor.submit(() -> MatchboxAPI.addEventListener(listener)).get(5, TimeUnit.SECONDS);
+            assertThat(MatchboxAPI.getListeners()).contains(listener);
+            assertThat(executor.submit(() -> MatchboxAPI.removeEventListener(listener)).get(5, TimeUnit.SECONDS))
+                .isTrue();
+        } finally {
+            MatchboxAPI.removeEventListener(listener);
+        }
     }
     
     @Test

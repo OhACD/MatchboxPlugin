@@ -132,6 +132,8 @@ public class MockBukkitFactory {
      */
     public static Server createMockServer() {
         Server server = mock(Server.class);
+        Thread primaryThread = Thread.currentThread();
+        when(server.isPrimaryThread()).thenAnswer(invocation -> Thread.currentThread() == primaryThread);
         when(server.getLogger()).thenReturn(Logger.getAnonymousLogger());
         when(server.getBukkitVersion()).thenReturn("1.21.11-R0.1-SNAPSHOT");
 

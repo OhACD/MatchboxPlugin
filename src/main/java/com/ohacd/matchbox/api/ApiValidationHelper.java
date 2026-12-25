@@ -13,6 +13,9 @@ import java.util.Map;
  * 
  * <p>This class contains static methods to validate common configurations and provide
  * detailed feedback about what went wrong during validation failures.</p>
+ *
+ * <p>Validating players or locations requires the primary server thread.
+ * These operations throw {@link IllegalStateException} off-thread.</p>
  * 
  * @since 0.9.5
  * @author Matchbox Team
@@ -31,6 +34,7 @@ public final class ApiValidationHelper {
      */
     @NotNull
     public static ValidationResult validatePlayers(@Nullable Collection<Player> players) {
+        MatchboxAPI.requirePrimaryThread();
         if (players == null || players.isEmpty()) {
             return ValidationResult.error("No players specified");
         }
@@ -54,6 +58,7 @@ public final class ApiValidationHelper {
      */
     @NotNull
     public static ValidationResult validateSpawnPoints(@Nullable Collection<Location> spawnPoints) {
+        MatchboxAPI.requirePrimaryThread();
         if (spawnPoints == null || spawnPoints.isEmpty()) {
             return ValidationResult.error("No spawn points specified");
         }
@@ -77,6 +82,7 @@ public final class ApiValidationHelper {
      */
     @NotNull
     public static ValidationResult validateDiscussionLocation(@Nullable Location discussionLocation) {
+        MatchboxAPI.requirePrimaryThread();
         if (discussionLocation != null && discussionLocation.getWorld() == null) {
             return ValidationResult.error("Invalid discussion location");
         }
@@ -92,6 +98,7 @@ public final class ApiValidationHelper {
      */
     @NotNull
     public static ValidationResult validateSeatLocations(@Nullable Map<Integer, Location> seatLocations) {
+        MatchboxAPI.requirePrimaryThread();
         if (seatLocations == null || seatLocations.isEmpty()) {
             return ValidationResult.success(); // Empty seat locations are valid
         }

@@ -6,6 +6,7 @@ import com.ohacd.matchbox.game.session.GameSession;
 import com.ohacd.matchbox.game.session.SessionManager;
 import com.ohacd.matchbox.game.utils.GamePhase;
 import com.ohacd.matchbox.game.utils.Role;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
@@ -22,7 +23,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * and event listeners. It serves as the primary entry point for external plugins
  * to interact with Matchbox functionality.</p>
  * 
- * <p>All methods are thread-safe and handle null inputs gracefully.</p>
+ * <p>Session and chat processor operations must run on the primary server thread,
+ * including reads. Calling them off-thread throws {@link IllegalStateException}.
+ * Creating a session builder and adding, removing, or listing event listeners
+ * do not access live game state and may be done off-thread.</p>
  * 
  * @since 0.9.5
  * @author Matchbox Team
@@ -34,6 +38,18 @@ public final class MatchboxAPI {
     // Private constructor to prevent instantiation
     private MatchboxAPI() {
         throw new UnsupportedOperationException("Utility class cannot be instantiated");
+    }
+
+    static boolean isPrimaryThread() {
+        var server = Bukkit.getServer();
+        return server != null && server.isPrimaryThread();
+    }
+
+    static void requirePrimaryThread() {
+        if (!isPrimaryThread()) {
+            throw new IllegalStateException(
+                    "Live Matchbox API operations must run on the primary server thread; use BukkitScheduler.runTask.");
+        }
     }
     
     /**
@@ -59,6 +75,7 @@ public final class MatchboxAPI {
      */
     @NotNull
     public static Optional<ApiGameSession> getSession(@Nullable String name) {
+        requirePrimaryThread();
         if (name == null || name.trim().isEmpty()) {
             return Optional.empty();
         }
@@ -80,6 +97,7 @@ public final class MatchboxAPI {
      */
     @NotNull
     public static Collection<ApiGameSession> getAllSessions() {
+        requirePrimaryThread();
         Matchbox plugin = Matchbox.getInstance();
         if (plugin == null) return Collections.emptyList();
         
@@ -102,6 +120,7 @@ public final class MatchboxAPI {
      * @return true if the session was found and ended, false otherwise
      */
     public static boolean endSession(@Nullable String name) {
+        requirePrimaryThread();
         if (name == null || name.trim().isEmpty()) {
             return false;
         }
@@ -138,6 +157,7 @@ public final class MatchboxAPI {
      * @return the number of sessions that were ended
      */
     public static int endAllSessions() {
+        requirePrimaryThread();
         Matchbox plugin = Matchbox.getInstance();
         if (plugin == null) return 0;
 
@@ -175,6 +195,7 @@ public final class MatchboxAPI {
      */
     @NotNull
     public static Optional<ApiGameSession> getPlayerSession(@Nullable Player player) {
+        requirePrimaryThread();
         if (player == null) return Optional.empty();
         
         Matchbox plugin = Matchbox.getInstance();
@@ -201,6 +222,7 @@ public final class MatchboxAPI {
      */
     @NotNull
     public static Optional<Role> getPlayerRole(@Nullable Player player) {
+        requirePrimaryThread();
         if (player == null) return Optional.empty();
         
         Matchbox plugin = Matchbox.getInstance();
@@ -224,6 +246,7 @@ public final class MatchboxAPI {
      */
     @NotNull
     public static Optional<GamePhase> getCurrentPhase(@Nullable String sessionName) {
+        requirePrimaryThread();
         if (sessionName == null || sessionName.trim().isEmpty()) {
             return Optional.empty();
         }
@@ -248,6 +271,7 @@ public final class MatchboxAPI {
      */
     @NotNull
     public static Optional<GameSessionLog> getSessionLog(@NotNull String sessionName) {
+        requirePrimaryThread();
         if (sessionName == null || sessionName.trim().isEmpty()) {
             return Optional.empty();
         }
@@ -268,6 +292,7 @@ public final class MatchboxAPI {
      */
     @NotNull
     public static Optional<GameStatistics> getSessionStatistics(@NotNull String sessionName) {
+        requirePrimaryThread();
         if (sessionName == null || sessionName.trim().isEmpty()) {
             return Optional.empty();
         }
@@ -325,6 +350,7 @@ public final class MatchboxAPI {
      */
     @Experimental
     public static boolean registerChatProcessor(@NotNull String sessionName, @NotNull ChatProcessor processor) {
+        requirePrimaryThread();
         if (sessionName == null || sessionName.trim().isEmpty()) {
             throw new IllegalArgumentException("Session name cannot be null or empty");
         }
@@ -366,6 +392,7 @@ public final class MatchboxAPI {
      */
     @Experimental
     public static boolean unregisterChatProcessor(@NotNull String sessionName, @NotNull ChatProcessor processor) {
+        requirePrimaryThread();
         if (sessionName == null || sessionName.trim().isEmpty()) {
             throw new IllegalArgumentException("Session name cannot be null or empty");
         }
@@ -404,6 +431,7 @@ public final class MatchboxAPI {
      */
     @Experimental
     public static boolean clearChatProcessors(@NotNull String sessionName) {
+        requirePrimaryThread();
         if (sessionName == null || sessionName.trim().isEmpty()) {
             throw new IllegalArgumentException("Session name cannot be null or empty");
         }

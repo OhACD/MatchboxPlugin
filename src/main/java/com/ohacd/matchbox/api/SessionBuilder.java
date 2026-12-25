@@ -17,6 +17,10 @@ import java.util.*;
  * 
  * <p>Provides a fluent interface for setting up game sessions with custom configurations,
  * players, spawn points, and other settings.</p>
+ *
+ * <p>Configure each builder from one thread at a time. Validation and session
+ * creation must run on the primary server thread; these operations throw
+ * {@link IllegalStateException} off-thread.</p>
  * 
  * <p>Example usage:</p>
  * <pre>{@code
@@ -214,6 +218,7 @@ public class SessionBuilder {
      */
     @NotNull
     public Optional<String> validate() {
+        MatchboxAPI.requirePrimaryThread();
         // Validate players
         if (players == null || players.isEmpty()) {
             return Optional.of("No players specified");
@@ -277,6 +282,7 @@ public class SessionBuilder {
     @NotNull
     @Experimental
     public Optional<ApiGameSession> createSessionOnly() {
+        MatchboxAPI.requirePrimaryThread();
         // Validate configuration first
         Optional<String> validationError = validate();
         if (validationError.isPresent()) {
@@ -355,6 +361,7 @@ public class SessionBuilder {
      */
     @NotNull
     public SessionCreationResult startWithResult() {
+        MatchboxAPI.requirePrimaryThread();
         // Validate configuration first
         Optional<String> validationError = validate();
         if (validationError.isPresent()) {

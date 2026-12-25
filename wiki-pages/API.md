@@ -11,6 +11,14 @@ The Matchbox API allows you to:
 - Integrate with minigame frameworks and arena systems
 - Build custom chat processors and filters
 
+## Threading
+
+Call live session APIs on Paper's primary server thread, even for reads. Off-thread
+calls throw `IllegalStateException`; use `Bukkit.getScheduler().runTask` with your
+plugin instance to hand work back to the server thread. Chat processors run
+asynchronously and should make decisions from message metadata rather than querying
+live sessions.
+
 ## Quick Start
 
 ### Maven Dependency

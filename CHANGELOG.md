@@ -35,6 +35,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 - **ProtocolLib is optional again at startup** — skin packets and Hunter Vision are isolated behind a guarded loader, so the plugin enables on servers without ProtocolLib (or with a ProtocolLib build that does not load) and uses the particle/direct-profile fallbacks instead of failing with `NoClassDefFoundError`. The unused ProtocolLib packet helpers in Spark Swap were removed.
 - **Project status set to Development** — build is now flagged `DEVELOPMENT` for this cycle.
 - **Game state thread safety hardened** — the alive-player and all-participant sets now use concurrent collections so they can be safely read from the async chat thread without data races.
+- **Matchbox API threading contract** — live session reads and writes now reject off-thread calls, including from async chat processors. Integrations should schedule those calls on Paper's primary server thread. `toString()` on `ApiGameSession` and `PhaseController` stays safe from any thread and reports live state as `unknown` off-thread. Duplicate session creation no longer replaces an existing session, even when requests arrive together.
 - **Session start command guard** — a missing command registration now logs a clear SEVERE message at startup rather than throwing a silent null pointer.
 
 ---

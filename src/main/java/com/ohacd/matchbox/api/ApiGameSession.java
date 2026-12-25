@@ -20,7 +20,9 @@ import java.util.*;
  * <p>This class wraps the internal GameSession class and provides methods for
  * managing game state, players, and phases without exposing internal implementation details.</p>
  * 
- * <p>All methods are thread-safe and handle null inputs gracefully.</p>
+ * <p>Access this live session on the primary server thread. Operations that
+ * access session state throw {@link IllegalStateException} off-thread. The
+ * session name and object identity are safe to use off-thread.</p>
  * 
  * @since 0.9.5
  * @author Matchbox Team
@@ -59,6 +61,7 @@ public class ApiGameSession {
      * @return true if the session is active
      */
     public boolean isActive() {
+        MatchboxAPI.requirePrimaryThread();
         return session != null && session.isActive();
     }
     
@@ -69,6 +72,7 @@ public class ApiGameSession {
      */
     @Nullable
     public GamePhase getCurrentPhase() {
+        MatchboxAPI.requirePrimaryThread();
         Matchbox plugin = Matchbox.getInstance();
         if (plugin == null) return null;
         
@@ -87,6 +91,7 @@ public class ApiGameSession {
      * @return the current round number, or -1 if no game is active
      */
     public int getCurrentRound() {
+        MatchboxAPI.requirePrimaryThread();
         Matchbox plugin = Matchbox.getInstance();
         if (plugin == null) return -1;
         
@@ -106,6 +111,7 @@ public class ApiGameSession {
      */
     @NotNull
     public Collection<Player> getPlayers() {
+        MatchboxAPI.requirePrimaryThread();
         return Collections.unmodifiableCollection(new ArrayList<>(session.getPlayers()));
     }
     
@@ -116,6 +122,7 @@ public class ApiGameSession {
      */
     @NotNull
     public Collection<Player> getAlivePlayers() {
+        MatchboxAPI.requirePrimaryThread();
         Matchbox plugin = Matchbox.getInstance();
         if (plugin == null) return Collections.emptyList();
         
@@ -154,6 +161,7 @@ public class ApiGameSession {
      */
     @NotNull
     public Optional<Role> getPlayerRole(@Nullable Player player) {
+        MatchboxAPI.requirePrimaryThread();
         if (player == null) return Optional.empty();
         
         Matchbox plugin = Matchbox.getInstance();
@@ -175,6 +183,7 @@ public class ApiGameSession {
      * @return true if the game was started successfully
      */
     public boolean startGame() {
+        MatchboxAPI.requirePrimaryThread();
         Matchbox plugin = Matchbox.getInstance();
         if (plugin == null) {
             return false;
@@ -209,6 +218,7 @@ public class ApiGameSession {
      * @return true if the game was ended successfully
      */
     public boolean endGame() {
+        MatchboxAPI.requirePrimaryThread();
         Matchbox plugin = Matchbox.getInstance();
         if (plugin == null) {
             return false;
@@ -235,6 +245,7 @@ public class ApiGameSession {
      * @return true if the player was added successfully
      */
     public boolean addPlayer(@Nullable Player player) {
+        MatchboxAPI.requirePrimaryThread();
         if (player == null || !player.isOnline()) {
             return false;
         }
@@ -258,6 +269,7 @@ public class ApiGameSession {
      * @return true if the player was removed successfully
      */
     public boolean removePlayer(@Nullable Player player) {
+        MatchboxAPI.requirePrimaryThread();
         if (player == null) {
             return false;
         }
@@ -289,6 +301,7 @@ public class ApiGameSession {
      */
     @NotNull
     public PhaseController getPhaseController() {
+        MatchboxAPI.requirePrimaryThread();
         if (phaseController == null) {
             phaseController = new PhaseController(session);
         }
@@ -315,6 +328,7 @@ public class ApiGameSession {
      */
     @Deprecated
     public boolean forcePhase(@Nullable GamePhase phase) {
+        MatchboxAPI.requirePrimaryThread();
         if (phase == null) {
             return false;
         }
@@ -328,6 +342,7 @@ public class ApiGameSession {
      * @return true if the player is alive, false if dead or not in session
      */
     public boolean isPlayerAlive(@Nullable Player player) {
+        MatchboxAPI.requirePrimaryThread();
         if (player == null) return false;
         
         return getAlivePlayers().stream()
@@ -414,6 +429,7 @@ public class ApiGameSession {
     @Internal
     @Deprecated
     public GameSession getInternalSession() {
+        MatchboxAPI.requirePrimaryThread();
         return session;
     }
     
@@ -433,6 +449,8 @@ public class ApiGameSession {
     
     @Override
     public String toString() {
-        return "ApiGameSession{name='" + getName() + "', active=" + isActive() + "}";
+        // toString may be called from loggers on any thread, so avoid the primary-thread guard.
+        String active = MatchboxAPI.isPrimaryThread() ? String.valueOf(isActive()) : "unknown";
+        return "ApiGameSession{name='" + getName() + "', active=" + active + "}";
     }
 }

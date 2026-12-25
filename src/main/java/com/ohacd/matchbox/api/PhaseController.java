@@ -17,6 +17,9 @@ import org.jetbrains.annotations.Nullable;
  * 
  * <p>This class provides a clean interface for phase control operations,
  * abstracting away the complexity of direct phase manipulation.</p>
+ *
+ * <p>Reading or changing the game's phase requires the primary server thread.
+ * These operations throw {@link IllegalStateException} off-thread.</p>
  * 
  * <p>Example usage:</p>
  * <pre>{@code
@@ -61,6 +64,7 @@ public final class PhaseController {
      */
     @Nullable
     public GamePhase getCurrentPhase() {
+        MatchboxAPI.requirePrimaryThread();
         return getGameContext()
                 .map(context -> context.getPhaseManager().getCurrentPhase())
                 .orElse(null);
@@ -72,6 +76,7 @@ public final class PhaseController {
      * @return true if the phase was skipped successfully
      */
     public boolean skipToNextPhase() {
+        MatchboxAPI.requirePrimaryThread();
         Matchbox plugin = Matchbox.getInstance();
         if (plugin == null) {
             logError("Plugin instance not available");
@@ -118,6 +123,7 @@ public final class PhaseController {
      * @return true if the phase was forced successfully
      */
     public boolean forcePhase(@NotNull GamePhase targetPhase) {
+        MatchboxAPI.requirePrimaryThread();
         if (targetPhase == null) {
             logError("Target phase cannot be null");
             return false;
@@ -163,6 +169,7 @@ public final class PhaseController {
      * @return true if the transition is valid
      */
     public boolean canTransitionTo(@NotNull GamePhase targetPhase) {
+        MatchboxAPI.requirePrimaryThread();
         if (targetPhase == null) {
             return false;
         }
@@ -299,6 +306,8 @@ public final class PhaseController {
     
     @Override
     public String toString() {
-        return "PhaseController{sessionName='" + sessionName + "', currentPhase=" + getCurrentPhase() + "}";
+        // toString may be called from loggers on any thread, so avoid the primary-thread guard.
+        String phase = MatchboxAPI.isPrimaryThread() ? String.valueOf(getCurrentPhase()) : "unknown";
+        return "PhaseController{sessionName='" + sessionName + "', currentPhase=" + phase + "}";
     }
 }

@@ -6,6 +6,10 @@ import org.jetbrains.annotations.NotNull;
  * Interface for custom chat processors that can modify, filter, or reroute chat messages.
  * Servers can implement this interface to add custom chat behavior for specific sessions.
  *
+ * <p>Matchbox calls processors from Paper's asynchronous chat event. Use the
+ * message metadata or your own thread-safe data for the return decision; do not
+ * call live session methods or access server-thread-only Bukkit state here.</p>
+ *
  * <p>Processors are called in registration order and can:</p>
  * <ul>
  *   <li>Modify message content or formatting</li>
