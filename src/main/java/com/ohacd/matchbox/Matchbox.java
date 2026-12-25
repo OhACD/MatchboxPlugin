@@ -32,8 +32,10 @@ import com.ohacd.matchbox.game.nick.NickManager;
 import com.ohacd.matchbox.game.sign.SignModeManager;
 import com.ohacd.matchbox.game.sign.SignModeListener;
 
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -125,13 +127,8 @@ public final class Matchbox extends JavaPlugin {
 
         // Register command handler
         MatchboxCommand commandHandler = new MatchboxCommand(this, sessionManager, gameManager, nickManager);
-        org.bukkit.command.PluginCommand mbCommand = getCommand("matchbox");
-        if (mbCommand == null) {
-            getLogger().severe("`matchbox` command is not defined in plugin.yml — commands and tab-completion will not work.");
-        } else {
-            mbCommand.setExecutor(commandHandler);
-            mbCommand.setTabCompleter(commandHandler);
-        }
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
+                event.registrar().register(commandHandler.createCommand(), "Main command for Matchbox game", List.of("mb", "mbox")));
 
         getLogger().info("Matchbox v" + currentVersion + " enabled");
     }

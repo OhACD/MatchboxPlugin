@@ -2,12 +2,6 @@ name: Matchbox
 version: '${version}'
 main: com.ohacd.matchbox.Matchbox
 api-version: '26.3'
-authors: [ OhACD ]
+authors: [ OhACD, mesadev ]
 description: A Minecraft Social Minigame
 softdepend: [ ProtocolLib ]
-
-commands:
-  matchbox:
-    description: Main command for Matchbox game
-    usage: /<command> [subcommand] [args]
-    aliases: [mb, mbox]

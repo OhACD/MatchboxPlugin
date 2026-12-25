@@ -102,4 +102,6 @@ Use setup tools for map authoring and world-local map configs.
 
 - Map geometry editing is provided through `/mb setup ...` subcommands.
 - Most location edits apply immediately.
-- Tab completion is available for setup subcommands and confirmation options.
+- Commands use Minecraft's built-in command system, so the chat bar suggests subcommands, session names and confirmation options, and highlights invalid input in red before you press Enter.
+- Seat numbers and spawn indexes must be whole numbers of 1 or more; anything else is rejected while typing.
+- Admin-only subcommands are hidden from players without `matchbox.admin`.

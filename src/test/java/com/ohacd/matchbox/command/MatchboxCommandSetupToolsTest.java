@@ -7,7 +7,10 @@ import com.ohacd.matchbox.game.nick.NickManager;
 import com.ohacd.matchbox.game.session.SessionManager;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.command.Command;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.Suggestion;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +18,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,26 +32,26 @@ import static org.mockito.Mockito.when;
 
 class MatchboxCommandSetupToolsTest {
 
-    private MatchboxCommand commandExecutor;
+    private CommandDispatcher<CommandSourceStack> dispatcher;
+    private SessionManager sessionManager;
     private ConfigManager configManager;
     private Player player;
-    private Command command;
     private World world;
 
     @BeforeEach
     void setUp() {
         Matchbox plugin = mock(Matchbox.class);
-        SessionManager sessionManager = mock(SessionManager.class);
+        sessionManager = mock(SessionManager.class);
         GameManager gameManager = mock(GameManager.class);
         NickManager nickManager = mock(NickManager.class);
 
         configManager = mock(ConfigManager.class);
         when(gameManager.getConfigManager()).thenReturn(configManager);
 
-        commandExecutor = new MatchboxCommand(plugin, sessionManager, gameManager, nickManager);
+        dispatcher = new CommandDispatcher<>();
+        dispatcher.getRoot().addChild(new MatchboxCommand(plugin, sessionManager, gameManager, nickManager).createCommand());
 
         player = mock(Player.class);
-        command = mock(Command.class);
         world = mock(World.class);
 
         when(player.hasPermission("matchbox.admin")).thenReturn(true);
@@ -70,111 +77,146 @@ class MatchboxCommandSetupToolsTest {
         ));
     }
 
+    private static CommandSourceStack sourceOf(CommandSender sender) {
+        CommandSourceStack source = mock(CommandSourceStack.class);
+        when(source.getSender()).thenReturn(sender);
+        return source;
+    }
+
+    private void run(CommandSender sender, String input) throws CommandSyntaxException {
+        dispatcher.execute(input, sourceOf(sender));
+    }
+
+    private List<String> suggest(CommandSender sender, String input) {
+        return dispatcher.getCompletionSuggestions(dispatcher.parse(input, sourceOf(sender))).join()
+                .getList().stream().map(Suggestion::getText).toList();
+    }
+
     @Test
     @DisplayName("Should route setup init to map metadata initializer")
-    void shouldRouteSetupInitToMetadataInitializer() {
-        boolean handled = commandExecutor.onCommand(player, command, "mb", new String[]{"setup", "init", "creator_map", "Creator", "Map"});
+    void shouldRouteSetupInitToMetadataInitializer() throws CommandSyntaxException {
+        run(player, "matchbox setup init creator_map Creator Map");
 
         verify(configManager).initializeWorldMapMetadata(world, "creator_map", "Creator Map", "MapMaker");
         verify(configManager).getWorldMapConfigPath(world);
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
     }
 
     @Test
     @DisplayName("Should route setup seatspawns set to ConfigManager with parsed values")
-    void shouldRouteSetupSeatSpawnsSetWithParsedValues() {
-        boolean handled = commandExecutor.onCommand(player, command, "mb", new String[]{"setup", "seatspawns", "set", "1,2,3,7"});
+    void shouldRouteSetupSeatSpawnsSetWithParsedValues() throws CommandSyntaxException {
+        run(player, "matchbox setup seatspawns set 1, 2,3,7");
 
         verify(configManager).setDiscussionSeatSpawns(world, List.of(1, 2, 3, 7));
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
     }
 
     @Test
     @DisplayName("Should route setup setseat through existing setseat flow")
-    void shouldRouteSetupSetSeatThroughExistingFlow() {
-        boolean handled = commandExecutor.onCommand(player, command, "mb", new String[]{"setup", "setseat", "4"});
+    void shouldRouteSetupSetSeatThroughExistingFlow() throws CommandSyntaxException {
+        run(player, "matchbox setup setseat 4");
 
         verify(configManager).saveSeatLocation(eq(4), any(Location.class));
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
+    }
+
+    @Test
+    @DisplayName("Should reject non-positive and non-numeric seat numbers before reaching the handler")
+    void shouldRejectInvalidSeatNumbers() {
+        assertThatThrownBy(() -> run(player, "matchbox setup setseat 0")).isInstanceOf(CommandSyntaxException.class);
+        assertThatThrownBy(() -> run(player, "matchbox setup setseat abc")).isInstanceOf(CommandSyntaxException.class);
+
+        verify(configManager, never()).saveSeatLocation(any(Integer.class), any(Location.class));
+    }
+
+    @Test
+    @DisplayName("Should print usage when setup setseat is missing its seat number")
+    void shouldPrintUsageWhenSetSeatMissingArgument() throws CommandSyntaxException {
+        run(player, "matchbox setup setseat");
+
+        verify(player).sendMessage("§cUsage: /mb setup setseat <seat-number>");
     }
 
     @Test
     @DisplayName("Should route setup importlegacy overwrite to ConfigManager")
-    void shouldRouteSetupImportLegacyOverwrite() {
+    void shouldRouteSetupImportLegacyOverwrite() throws CommandSyntaxException {
         when(configManager.importLegacyGlobalConfigToWorld(world, true)).thenReturn(true);
 
-        boolean handled = commandExecutor.onCommand(player, command, "mb", new String[]{"setup", "importlegacy", "overwrite"});
+        run(player, "matchbox setup importlegacy overwrite");
 
         verify(configManager).importLegacyGlobalConfigToWorld(world, true);
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
     }
 
     @Test
-    @DisplayName("Should expose setup subcommands in tab completion")
-    void shouldExposeSetupSubcommandsInTabCompletion() {
-        List<String> suggestions = commandExecutor.onTabComplete(player, command, "mb", new String[]{"setup", "i"});
-
-        org.assertj.core.api.Assertions.assertThat(suggestions).contains("init", "info", "importlegacy");
+    @DisplayName("Should expose setup subcommands in suggestions")
+    void shouldExposeSetupSubcommandsInSuggestions() {
+        assertThat(suggest(player, "matchbox setup i")).contains("init", "info", "importlegacy");
     }
 
     @Test
-    @DisplayName("Should not expose removed legacy location commands in top-level tab completion")
-    void shouldNotExposeRemovedLegacyLocationCommandsInTopLevelTabCompletion() {
-        List<String> suggestions = commandExecutor.onTabComplete(player, command, "mb", new String[]{"s"});
+    @DisplayName("Should not expose removed legacy location commands in top-level suggestions")
+    void shouldNotExposeRemovedLegacyLocationCommandsInTopLevelSuggestions() {
+        List<String> suggestions = suggest(player, "matchbox s");
 
-        org.assertj.core.api.Assertions.assertThat(suggestions).contains("setup", "start", "stop", "skip");
-        org.assertj.core.api.Assertions.assertThat(suggestions)
+        assertThat(suggestions).contains("setup", "start", "stop", "skip");
+        assertThat(suggestions)
                 .doesNotContain("setspawn", "setseat", "listspawns", "listseatspawns", "removespawn", "removeseat", "clearspawns", "clearseats");
     }
 
     @Test
-    @DisplayName("Should treat removed legacy setspawn as unknown command")
-    void shouldTreatRemovedLegacySetspawnAsUnknownCommand() {
-        boolean handled = commandExecutor.onCommand(player, command, "mb", new String[]{"setspawn"});
+    @DisplayName("Should reject removed legacy setspawn as an unknown command")
+    void shouldRejectRemovedLegacySetspawn() {
+        assertThatThrownBy(() -> run(player, "matchbox setspawn")).isInstanceOf(CommandSyntaxException.class);
 
         verify(configManager, never()).addSpawnLocation(any(Location.class));
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
     }
 
     @Test
     @DisplayName("Should deny setup command for non-player senders")
-    void shouldDenySetupForNonPlayerSender() {
+    void shouldDenySetupForNonPlayerSender() throws CommandSyntaxException {
         CommandSender sender = mock(CommandSender.class);
         when(sender.hasPermission("matchbox.admin")).thenReturn(true);
 
-        boolean handled = commandExecutor.onCommand(sender, command, "mb", new String[]{"setup", "info"});
+        run(sender, "matchbox setup info");
 
         verify(sender).sendMessage("§cSetup tools can only be used by players.");
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
     }
 
     @Test
-    @DisplayName("Should deny setup command without admin permission")
-    void shouldDenySetupWithoutPermission() {
+    @DisplayName("Should hide admin subcommands from players without admin permission")
+    void shouldHideAdminSubcommandsWithoutPermission() {
         when(player.hasPermission("matchbox.admin")).thenReturn(false);
 
-        boolean handled = commandExecutor.onCommand(player, command, "mb", new String[]{"setup", "info"});
+        assertThatThrownBy(() -> run(player, "matchbox setup info")).isInstanceOf(CommandSyntaxException.class);
+        // Paper only sends a player the nodes they can use, so this is what hides them client-side.
+        CommandSourceStack source = sourceOf(player);
+        List<String> visible = dispatcher.getRoot().getChild("matchbox").getChildren().stream()
+                .filter(node -> node.canUse(source))
+                .map(node -> node.getName())
+                .toList();
+        assertThat(visible).containsExactlyInAnyOrder("join", "leave", "list", "nick");
+        verify(configManager, never()).getWorldMapMetadata(any());
+    }
 
-        verify(player).sendMessage("§cYou don't have permission to use setup tools.");
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
+    @Test
+    @DisplayName("Should suggest existing session names for session arguments")
+    void shouldSuggestSessionNames() {
+        when(sessionManager.getAllSessionNames()).thenReturn(Set.of("Alpha", "beta", "Arena"));
+
+        assertThat(suggest(player, "matchbox join a")).containsExactlyInAnyOrder("Alpha", "Arena");
     }
 
     @Test
     @DisplayName("Should route setup listspawns to world-scoped config display")
-    void shouldRouteSetupListSpawnsToWorldScopedConfigDisplay() {
-        boolean handled = commandExecutor.onCommand(player, command, "mb", new String[]{"setup", "listspawns"});
+    void shouldRouteSetupListSpawnsToWorldScopedConfigDisplay() throws CommandSyntaxException {
+        run(player, "matchbox setup listspawns");
 
         verify(configManager).getSpawnLocationsDisplay(world);
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
     }
 
     @Test
     @DisplayName("Should route setup listseats to world-scoped config display")
-    void shouldRouteSetupListSeatsToWorldScopedConfigDisplay() {
-        boolean handled = commandExecutor.onCommand(player, command, "mb", new String[]{"setup", "listseats"});
+    void shouldRouteSetupListSeatsToWorldScopedConfigDisplay() throws CommandSyntaxException {
+        run(player, "matchbox setup listseats");
 
         verify(configManager).getSeatLocationsDisplay(world);
         verify(configManager).getDiscussionSeatSpawns(world);
-        org.assertj.core.api.Assertions.assertThat(handled).isTrue();
     }
 }

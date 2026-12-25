@@ -7,7 +7,9 @@ import com.ohacd.matchbox.game.config.ConfigManager;
 import com.ohacd.matchbox.game.nick.NickManager;
 import com.ohacd.matchbox.game.session.SessionManager;
 import com.ohacd.matchbox.game.state.GameState;
-import org.bukkit.command.Command;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
 import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
@@ -30,9 +33,9 @@ import static org.mockito.Mockito.when;
  */
 class MatchboxCommandNickRestrictionTest {
 
-    private MatchboxCommand executor;
+    private CommandDispatcher<CommandSourceStack> dispatcher;
+    private CommandSourceStack source;
     private Player player;
-    private Command command;
     private GameManager gameManager;
     private NickManager nickManager;
     private SessionGameContext context;
@@ -40,7 +43,7 @@ class MatchboxCommandNickRestrictionTest {
     private UUID playerId;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws CommandSyntaxException {
         Matchbox plugin = mock(Matchbox.class);
         SessionManager sessionManager = mock(SessionManager.class);
         gameManager = mock(GameManager.class);
@@ -48,10 +51,12 @@ class MatchboxCommandNickRestrictionTest {
         ConfigManager configManager = mock(ConfigManager.class);
         when(gameManager.getConfigManager()).thenReturn(configManager);
 
-        executor = new MatchboxCommand(plugin, sessionManager, gameManager, nickManager);
+        dispatcher = new CommandDispatcher<>();
+        dispatcher.getRoot().addChild(new MatchboxCommand(plugin, sessionManager, gameManager, nickManager).createCommand());
 
         player = mock(Player.class);
-        command = mock(Command.class);
+        source = mock(CommandSourceStack.class);
+        when(source.getSender()).thenReturn(player);
         playerId = UUID.randomUUID();
         when(player.getUniqueId()).thenReturn(playerId);
         when(player.getName()).thenReturn("Bob");
@@ -64,11 +69,11 @@ class MatchboxCommandNickRestrictionTest {
 
     @Test
     @DisplayName("Non-admin cannot set a nick during an active game")
-    void nonAdminBlockedDuringActiveGame() {
+    void nonAdminBlockedDuringActiveGame() throws CommandSyntaxException {
         when(player.hasPermission("matchbox.admin")).thenReturn(false);
         when(gameState.isGameActive()).thenReturn(true);
 
-        executor.onCommand(player, command, "mb", new String[]{"nick", "Phantom"});
+        dispatcher.execute("matchbox nick Phantom", source);
 
         verify(player).sendMessage(contains("cannot change your nick during an active game"));
         verify(nickManager, never()).setNick(any(), any(), anyBoolean());
@@ -76,27 +81,38 @@ class MatchboxCommandNickRestrictionTest {
 
     @Test
     @DisplayName("Admin can set a nick during an active game")
-    void adminBypassesActiveGameRestriction() {
+    void adminBypassesActiveGameRestriction() throws CommandSyntaxException {
         when(player.hasPermission("matchbox.admin")).thenReturn(true);
         when(gameState.isGameActive()).thenReturn(true);
         when(nickManager.setNick(eq(playerId), eq("Phantom"), eq(true)))
             .thenReturn(NickManager.NickResult.SUCCESS);
 
-        executor.onCommand(player, command, "mb", new String[]{"nick", "Phantom"});
+        dispatcher.execute("matchbox nick Phantom", source);
 
         verify(nickManager).setNick(eq(playerId), eq("Phantom"), eq(true));
     }
 
     @Test
     @DisplayName("Non-admin can set a nick when not in an active game")
-    void nonAdminAllowedOutsideActiveGame() {
+    void nonAdminAllowedOutsideActiveGame() throws CommandSyntaxException {
         when(player.hasPermission("matchbox.admin")).thenReturn(false);
         when(gameManager.getContextForPlayer(playerId)).thenReturn(null);
         when(nickManager.setNick(eq(playerId), eq("Phantom"), eq(false)))
             .thenReturn(NickManager.NickResult.SUCCESS);
 
-        executor.onCommand(player, command, "mb", new String[]{"nick", "Phantom"});
+        dispatcher.execute("matchbox nick Phantom", source);
 
         verify(nickManager).setNick(eq(playerId), eq("Phantom"), eq(false));
+    }
+
+    @Test
+    @DisplayName("Non-admin cannot use the admin-only /mb nick <player> <nick> form")
+    void nonAdminCannotSetAnotherPlayersNick() {
+        when(player.hasPermission("matchbox.admin")).thenReturn(false);
+        when(gameManager.getContextForPlayer(playerId)).thenReturn(null);
+
+        assertThatThrownBy(() -> dispatcher.execute("matchbox nick Alice Phantom", source))
+            .isInstanceOf(CommandSyntaxException.class);
+        verify(nickManager, never()).setNick(any(), any(), anyBoolean());
     }
 }

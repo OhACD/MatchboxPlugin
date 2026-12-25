@@ -10,12 +10,21 @@ import com.ohacd.matchbox.game.session.SessionManager;
 import com.ohacd.matchbox.game.utils.GamePhase;
 import com.ohacd.matchbox.game.utils.Managers.NameTagManager;
 
+import com.mojang.brigadier.Command;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.command.Command;
-import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 import org.bukkit.Bukkit;
 import net.kyori.adventure.text.Component;
@@ -23,19 +32,21 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
+import java.util.function.Function;
 
 /**
- * Handles all matchbox commands.
+ * Handles all matchbox commands through Paper's Brigadier command API.
  */
-public class MatchboxCommand implements CommandExecutor, TabCompleter {
+public class MatchboxCommand {
+    private static final String ADMIN_PERMISSION = "matchbox.admin";
+
     private final SessionManager sessionManager;
     private final GameManager gameManager;
     private final NickManager nickManager;
@@ -54,48 +65,181 @@ public class MatchboxCommand implements CommandExecutor, TabCompleter {
         this.nickManager = nickManager;
     }
 
-    @Override
-    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length == 0) {
-            sendHelp(sender);
-            return true;
-        }
+    /**
+     * Builds the Brigadier command tree for {@code /matchbox}. Typed arguments give players
+     * client-side validation and suggestions, and admin-only branches are hidden from players
+     * without {@code matchbox.admin}.
+     */
+    public LiteralCommandNode<CommandSourceStack> createCommand() {
+        return Commands.literal("matchbox")
+                .executes(ctx -> {
+                    sendHelp(ctx.getSource().getSender());
+                    return Command.SINGLE_SUCCESS;
+                })
+                .then(createSetupCommand())
+                .then(sessionCommand("start", this::handleStart, true, false))
+                .then(sessionCommand("begin", this::handleBegin, true, true))
+                .then(sessionCommand("debugstart", this::handleDebugBegin, true, true))
+                .then(sessionCommand("stop", this::handleStop, true, true))
+                .then(sessionCommand("join", this::handleJoin, false, true))
+                .then(sessionCommand("leave", this::handleLeave, false, true))
+                .then(sessionCommand("setdiscussion", this::handleSetDiscussion, true, true))
+                .then(sessionCommand("remove", this::handleRemove, true, true))
+                .then(Commands.literal("list").executes(run((sender, args) -> handleList(sender), "list")))
+                .then(Commands.literal("cleanup").requires(MatchboxCommand::isAdmin)
+                        .executes(run((sender, args) -> handleCleanup(sender), "cleanup")))
+                .then(Commands.literal("debug").requires(MatchboxCommand::isAdmin)
+                        .executes(run((sender, args) -> handleDebug(sender), "debug")))
+                .then(Commands.literal("skip").requires(MatchboxCommand::isAdmin)
+                        .executes(run((sender, args) -> handleSkip(sender), "skip")))
+                .then(createNickCommand())
+                .build();
+    }
 
-        String subCommand = args[0].toLowerCase();
+    @FunctionalInterface
+    private interface Handler {
+        boolean handle(CommandSender sender, String[] args);
+    }
 
-        switch (subCommand) {
-            case "setup":
-                return handleSetup(sender, args);
-            case "start":
-                return handleStart(sender, args);
-            case "begin":
-                return handleBegin(sender, args);
-            case "debugstart":
-                return handleDebugBegin(sender, args);
-            case "stop":
-                return handleStop(sender, args);
-            case "join":
-                return handleJoin(sender, args);
-            case "leave":
-                return handleLeave(sender, args);
-            case "setdiscussion":
-                return handleSetDiscussion(sender, args);
-            case "list":
-                return handleList(sender);
-            case "remove":
-                return handleRemove(sender, args);
-            case "cleanup":
-                return handleCleanup(sender);
-            case "debug":
-                return handleDebug(sender);
-            case "skip":
-                return handleSkip(sender);
-            case "nick":
-                return handleNick(sender, args);
-            default:
-                sendHelp(sender);
-                return true;
+    private static boolean isAdmin(CommandSourceStack source) {
+        return source.getSender().hasPermission(ADMIN_PERMISSION);
+    }
+
+    private static Command<CommandSourceStack> run(Handler handler, String... args) {
+        return ctx -> {
+            handler.handle(ctx.getSource().getSender(), args);
+            return Command.SINGLE_SUCCESS;
+        };
+    }
+
+    private static Command<CommandSourceStack> run(Handler handler, Function<CommandContext<CommandSourceStack>, String[]> args) {
+        return ctx -> {
+            handler.handle(ctx.getSource().getSender(), args.apply(ctx));
+            return Command.SINGLE_SUCCESS;
+        };
+    }
+
+    /**
+     * {@code /mb <name>} prints the handler's usage message; {@code /mb <name> <session>} runs it.
+     */
+    private LiteralArgumentBuilder<CommandSourceStack> sessionCommand(String name, Handler handler, boolean adminOnly, boolean suggestSessions) {
+        RequiredArgumentBuilder<CommandSourceStack, String> session = Commands.argument("session", StringArgumentType.word())
+                .executes(run(handler, ctx -> new String[]{name, StringArgumentType.getString(ctx, "session")}));
+        if (suggestSessions) {
+            session.suggests(this::suggestSessions);
         }
+        LiteralArgumentBuilder<CommandSourceStack> literal = Commands.literal(name)
+                .executes(run(handler, name))
+                .then(session);
+        if (adminOnly) {
+            literal.requires(MatchboxCommand::isAdmin);
+        }
+        return literal;
+    }
+
+    private LiteralArgumentBuilder<CommandSourceStack> createSetupCommand() {
+        Handler setup = this::handleSetup;
+        return Commands.literal("setup")
+                .requires(MatchboxCommand::isAdmin)
+                .executes(run(setup, "setup"))
+                .then(Commands.literal("help").executes(run(setup, "setup", "help")))
+                .then(Commands.literal("init")
+                        .executes(run(setup, "setup", "init"))
+                        .then(Commands.argument("map-id", StringArgumentType.word())
+                                .executes(run(setup, ctx -> new String[]{"setup", "init", StringArgumentType.getString(ctx, "map-id")}))
+                                .then(Commands.argument("display-name", StringArgumentType.greedyString())
+                                        .executes(run(setup, ctx -> new String[]{"setup", "init",
+                                                StringArgumentType.getString(ctx, "map-id"),
+                                                StringArgumentType.getString(ctx, "display-name")})))))
+                .then(Commands.literal("info").executes(run(setup, "setup", "info")))
+                .then(Commands.literal("validate").executes(run(setup, "setup", "validate")))
+                .then(Commands.literal("importlegacy")
+                        .executes(run(setup, "setup", "importlegacy"))
+                        .then(Commands.literal("overwrite").executes(run(setup, "setup", "importlegacy", "overwrite"))))
+                .then(Commands.literal("setspawn").executes(run(setup, "setup", "setspawn")))
+                .then(setupNumberCommand("setseat", "seat", "setup", "setseat"))
+                .then(Commands.literal("listspawns").executes(run(setup, "setup", "listspawns")))
+                .then(Commands.literal("listseats").executes(run(setup, "setup", "listseats")))
+                .then(Commands.literal("listseatspawns").executes(run(setup, "setup", "listseatspawns")))
+                .then(setupNumberCommand("removespawn", "index", "setup", "removespawn"))
+                .then(setupNumberCommand("removeseat", "seat", "setup", "removeseat"))
+                .then(Commands.literal("clearspawns")
+                        .executes(run(setup, "setup", "clearspawns"))
+                        .then(Commands.literal("confirm").executes(run(setup, "setup", "clearspawns", "confirm"))))
+                .then(Commands.literal("clearseats")
+                        .executes(run(setup, "setup", "clearseats"))
+                        .then(Commands.literal("confirm").executes(run(setup, "setup", "clearseats", "confirm"))))
+                .then(Commands.literal("seatspawns")
+                        .executes(run(setup, "setup", "seatspawns"))
+                        .then(Commands.literal("list").executes(run(setup, "setup", "seatspawns", "list")))
+                        .then(setupNumberCommand("add", "seat", "setup", "seatspawns", "add"))
+                        .then(setupNumberCommand("remove", "seat", "setup", "seatspawns", "remove"))
+                        .then(Commands.literal("set")
+                                .executes(run(setup, "setup", "seatspawns", "set"))
+                                .then(Commands.argument("seats", StringArgumentType.greedyString())
+                                        .executes(run(setup, ctx -> new String[]{"setup", "seatspawns", "set",
+                                                StringArgumentType.getString(ctx, "seats")})))));
+    }
+
+    /**
+     * A setup literal taking one positive integer; without the number it prints the usage message.
+     */
+    private LiteralArgumentBuilder<CommandSourceStack> setupNumberCommand(String literal, String argName, String... prefix) {
+        return Commands.literal(literal)
+                .executes(run(this::handleSetup, prefix))
+                .then(Commands.argument(argName, IntegerArgumentType.integer(1))
+                        .executes(run(this::handleSetup, ctx -> {
+                            String[] args = Arrays.copyOf(prefix, prefix.length + 1);
+                            args[prefix.length] = String.valueOf(IntegerArgumentType.getInteger(ctx, argName));
+                            return args;
+                        })));
+    }
+
+    private LiteralArgumentBuilder<CommandSourceStack> createNickCommand() {
+        Handler nick = this::handleNick;
+        return Commands.literal("nick")
+                .executes(run(nick, "nick"))
+                .then(Commands.literal("reset")
+                        .executes(run(nick, "nick", "reset"))
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .suggests(MatchboxCommand::suggestOnlinePlayers)
+                                .executes(run(nick, ctx -> new String[]{"nick", "reset", StringArgumentType.getString(ctx, "player")}))))
+                .then(Commands.literal("random")
+                        .executes(run(nick, "nick", "random"))
+                        .then(Commands.argument("player", StringArgumentType.word())
+                                .suggests(MatchboxCommand::suggestOnlinePlayers)
+                                .executes(run(nick, ctx -> new String[]{"nick", "random", StringArgumentType.getString(ctx, "player")}))))
+                // /mb nick <nick> sets your own nick; admins can use /mb nick <player> <nick>.
+                .then(Commands.argument("name", StringArgumentType.word())
+                        .suggests((ctx, builder) -> isAdmin(ctx.getSource())
+                                ? suggestOnlinePlayers(ctx, builder)
+                                : builder.buildFuture())
+                        .executes(run(nick, ctx -> new String[]{"nick", StringArgumentType.getString(ctx, "name")}))
+                        .then(Commands.argument("nick", StringArgumentType.word())
+                                .requires(MatchboxCommand::isAdmin)
+                                .executes(run(nick, ctx -> new String[]{"nick",
+                                        StringArgumentType.getString(ctx, "name"),
+                                        StringArgumentType.getString(ctx, "nick")}))));
+    }
+
+    private CompletableFuture<Suggestions> suggestSessions(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+        String remaining = builder.getRemainingLowerCase();
+        for (String name : sessionManager.getAllSessionNames()) {
+            if (name.toLowerCase().startsWith(remaining)) {
+                builder.suggest(name);
+            }
+        }
+        return builder.buildFuture();
+    }
+
+    private static CompletableFuture<Suggestions> suggestOnlinePlayers(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+        String remaining = builder.getRemainingLowerCase();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            if (online.getName().toLowerCase().startsWith(remaining)) {
+                builder.suggest(online.getName());
+            }
+        }
+        return builder.buildFuture();
     }
 
     private boolean handleSetup(CommandSender sender, String[] args) {
@@ -1216,77 +1360,6 @@ public class MatchboxCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage("§e/matchbox debug §7- Show debug info (admin only)");
         sender.sendMessage("§e/matchbox debugstart <name> §7- Force begin with debug override (admin only)");
         sender.sendMessage("§e/matchbox skip §7- Skip current phase (admin only)");
-    }
-
-    @Override
-    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) {
-            List<String> subCommands = Arrays.asList("setup", "start", "begin", "debugstart", "stop", "join", "leave", "nick", "setdiscussion", "list", "remove", "cleanup", "debug", "skip");
-            return subCommands.stream()
-                    .filter(cmd -> cmd.startsWith(args[0].toLowerCase()))
-                    .collect(Collectors.toList());
-        }
-
-        if (args.length == 2 && args[0].equalsIgnoreCase("setup")) {
-            List<String> setupSubCommands = Arrays.asList(
-                "help", "init", "info", "validate", "importlegacy",
-                    "setspawn", "setseat", "listspawns", "listseats",
-                    "removespawn", "removeseat", "clearspawns", "clearseats", "seatspawns"
-            );
-            return setupSubCommands.stream()
-                    .filter(cmd -> cmd.startsWith(args[1].toLowerCase()))
-                    .collect(Collectors.toList());
-        }
-
-        if (args.length == 3 && args[0].equalsIgnoreCase("setup") && args[1].equalsIgnoreCase("importlegacy")) {
-            return List.of("overwrite").stream()
-                .filter(cmd -> cmd.startsWith(args[2].toLowerCase()))
-                .collect(Collectors.toList());
-        }
-
-        if (args.length == 3 && args[0].equalsIgnoreCase("setup") && args[1].equalsIgnoreCase("seatspawns")) {
-            List<String> seatSpawnActions = Arrays.asList("list", "add", "remove", "set");
-            return seatSpawnActions.stream()
-                    .filter(cmd -> cmd.startsWith(args[2].toLowerCase()))
-                    .collect(Collectors.toList());
-        }
-
-        if (args.length == 3 && args[0].equalsIgnoreCase("setup") &&
-                (args[1].equalsIgnoreCase("clearspawns") || args[1].equalsIgnoreCase("clearseats"))) {
-            return List.of("confirm").stream()
-                    .filter(cmd -> cmd.startsWith(args[2].toLowerCase()))
-                    .collect(Collectors.toList());
-        }
-
-        if (args.length == 2) {
-            String subCommand = args[0].toLowerCase();
-            if (subCommand.equals("nick")) {
-                List<String> nickSubs = Arrays.asList("reset", "random");
-                return nickSubs.stream()
-                        .filter(s -> s.startsWith(args[1].toLowerCase()))
-                        .collect(Collectors.toList());
-            }
-            if (subCommand.equals("begin") || subCommand.equals("debugstart") || subCommand.equals("stop") || subCommand.equals("join") ||
-                    subCommand.equals("leave") || subCommand.equals("setdiscussion") ||
-                    subCommand.equals("setspawn") || subCommand.equals("setseat") || subCommand.equals("remove")) {
-                return sessionManager.getAllSessionNames().stream()
-                        .filter(name -> name.startsWith(args[1].toLowerCase()))
-                        .collect(Collectors.toList());
-            }
-        }
-
-        if (args.length == 3 && args[0].equalsIgnoreCase("nick")) {
-            // /mb nick reset <player> or /mb nick random <player> or /mb nick <player> <nick>
-            String arg1 = args[1].toLowerCase();
-            if (arg1.equals("reset") || arg1.equals("random") || sender.hasPermission("matchbox.admin")) {
-                return Bukkit.getOnlinePlayers().stream()
-                        .map(Player::getName)
-                        .filter(n -> n.toLowerCase().startsWith(args[2].toLowerCase()))
-                        .collect(Collectors.toList());
-            }
-        }
-
-        return Collections.emptyList();
     }
 
     // =========================================================
