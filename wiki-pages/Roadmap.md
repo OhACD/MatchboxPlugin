@@ -4,7 +4,7 @@ This page tracks planned features and improvements for Matchbox.
 
 ## Current Focus
 
-Matchbox is in the **post-rapid iteration phase** (v0.9.x). Development priorities:
+Matchbox is in a stability and consolidation cycle. Development priorities:
 - Bug fixes and stability improvements
 - Polish and user experience refinements
 - Production readiness

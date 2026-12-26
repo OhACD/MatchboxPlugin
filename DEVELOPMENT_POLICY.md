@@ -28,6 +28,4 @@ As of **v0.9.4**, Matchbox has officially moved past the rapid feature iteration
 
 ## Path to 1.0
 
-The remaining 0.9.x versions focus on polish, clarity, and cohesion.
-
-**v1.0.0** will be the stability and consolidation release, ensuring all systems work together cleanly and reliably.   
+The **v1.0.0** cycle focuses on stability and consolidation: polish the existing game, verify that its systems work together, and avoid unnecessary compatibility breaks.

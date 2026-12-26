@@ -18,6 +18,7 @@ Matchbox now supports two config sources:
 - Global plugin config (`plugins/Matchbox/config.yml`) for server-level tuning and legacy fallback
 
 For map creators, always target world-local config.
+Missing world-local geometry keys can fall back to global values; see [configuration precedence](Configuration.md#world-local-map-config).
 
 ## Recommended Workflow
 
@@ -25,7 +26,7 @@ For map creators, always target world-local config.
 2. Run `/mb setup init <map-id> [display name]`.
 3. Add all spawn locations with `/mb setup setspawn`.
 4. Add all seat locations with `/mb setup setseat <seat-number>`.
-5. Define discussion seat order with `/mb setup seatspawns set <comma-separated-seats>`.
+5. Select eligible discussion seats with `/mb setup seatspawns set <comma-separated-seats>`. Matchbox shuffles seat assignments during play.
 6. Run `/mb setup validate` until it passes.
 7. Run `/mb setup info` and confirm metadata.
 8. Package and distribute the world folder including `matchbox-map.yml`.
@@ -50,7 +51,7 @@ For map creators, always target world-local config.
 - `/mb setup clearspawns [confirm]`
 - `/mb setup clearseats [confirm]`
 
-### Discussion Seat Order
+### Eligible Discussion Seats
 
 - `/mb setup seatspawns list`
 - `/mb setup seatspawns add <seat-number>`
@@ -71,12 +72,14 @@ Before shipping your map, make sure all of these are true:
 - Seat locations exist for your configured `discussion.seat-spawns`
 - `/mb setup validate` returns no issues
 
+Validation can use global fallback and does not guarantee portability or capacity. Check the packaged file for its own spawns, seats, and seat IDs, and confirm the stored world names resolve on a clean server without legacy geometry. Use enough distinct spawns and seats for the intended group size, and meet the server's `session.min-spawn-locations`.
+
 ## Legacy Migration
 
 If your map data currently lives in `plugins/Matchbox/config.yml`, migrate it into your current world with:
 
 - `/mb setup importlegacy`
-- `/mb setup importlegacy overwrite` (force replace world-local values)
+- `/mb setup importlegacy overwrite` (replace world-local geometry without rewriting stored world names)
 
 ## Packaging Tips
 
@@ -87,6 +90,4 @@ If your map data currently lives in `plugins/Matchbox/config.yml`, migrate it in
 
 ## Compatibility Notes
 
-Legacy location commands (`/mb setspawn`, `/mb setseat`, etc.) still work and now target the executing player's current world map config.
-
-For map creation and publishing workflows, prefer `/mb setup ...` commands.
+Use `/mb setup setspawn` and `/mb setup setseat`; the old top-level location commands are no longer registered. Existing global geometry still works as a fallback.

@@ -4,9 +4,8 @@
 
 ### Q: What are the requirements to run Matchbox?
 **A:** You need:
-- Paper server 26.3 or higher
-- Java 25 or higher
-- ProtocolLib 5.4.0 or higher
+- Paper 26.3 on Java 25
+- ProtocolLib is optional; use a compatible build for your server if you install it
 - The M4tchb0x map (optional but recommended)
 
 ### Q: Where do I download the required files?
@@ -24,8 +23,8 @@
 **A:** Use in-game commands:
 - Run `/mb setup init <map-id> [display name]` once per map world
 - Stand at each spawn and run `/mb setup setspawn`
-- For seats, run `/mb setup setseat <number>` where number is 1-8
-- Set seat order with `/mb setup seatspawns set 1,2,3,4,5,6,7`
+- For seats, run `/mb setup setseat <number>` with a positive whole number
+- Select eligible seats with `/mb setup seatspawns set 1,2,3,4,5,6,7` if you've saved those seats
 - Validate with `/mb setup validate`
 - Map geometry is saved to `<world>/matchbox-map.yml`
 
@@ -43,40 +42,27 @@
 - `cosmetics.random-skins-enabled` — Set to `false` to disable random skins
 
 ### Q: How many players do I need to start a game?
-**A:** The default minimum is 2 players, but the game is best with 5-9 players. You can:
+**A:** The bundled config allows 2–7 players. You can:
 - Use `/matchbox begin <session>` to start normally
 - Use `/matchbox debugstart <session>` to force-start with fewer players for testing
 
 ### Q: What happens if a player disconnects during a game?
-**A:** The player is removed from the session. Their role is eliminated and the game continues with remaining players.
+**A:** The player is removed from the session. The game can end if that changes the win condition or nobody is left.
 
 ## Permission Issues
 
 ### Q: Permissions not working?
-**A:** Verify that:
-1. You have a permission plugin installed (LuckPerms, etc.)
-2. The permission nodes are correctly set
-3. Your server has reloaded permissions after changes
-
-Admin permissions:
-- `matchbox.admin` — Access to admin commands
-- `matchbox.debug` — Access to debug commands
-
-Player permissions:
-- `matchbox.play` — Join and play games
+**A:** Verify that the player has `matchbox.admin` for admin, setup, and debug commands. Ordinary player commands do not require a separate Matchbox permission.
 
 ## Technical Issues
 
 ### Q: I'm getting errors about ProtocolLib
-**A:** Make sure:
-1. ProtocolLib is installed in your `plugins/` folder
-2. You're using ProtocolLib 5.4.0 or higher
-3. ProtocolLib loaded successfully (check server logs)
+**A:** If using ProtocolLib, check that it supports your exact Paper version and loaded successfully. Matchbox can run without it; see [Getting Started](Getting-Started) for details.
 
 ### Q: The plugin isn't loading
 **A:** Check:
-1. You're running Paper 26.3+ (not Spigot or Bukkit)
-2. You have Java 25 or higher
+1. You're running Paper 26.3 (not Spigot or Bukkit)
+2. The server process is using Java 25
 3. Check server logs for error messages
 
 ### Q: How do I report a bug?

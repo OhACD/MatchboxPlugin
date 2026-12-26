@@ -13,33 +13,34 @@ All commands can be used as:
 ## Player Commands
 
 ### `/matchbox join <session>`
-Join an active game session.
+Join a waiting session. Games that have already started are not joinable.
 
-### `/matchbox leave <session>`
-Leave your current game session.
+### `/matchbox leave [session]`
+Leave your active game. To leave a waiting session, supply its name.
 
 ### `/matchbox list`
-List active game sessions.
+List nonempty waiting and active sessions.
 
 ### `/matchbox nick [name|random|reset]`
-Manage your in-game nick.
+Manage your own nickname. Non-admins cannot change or reset a nickname during an active game.
 
 ## Admin Commands
 
 ### Session Management
 
-- `/matchbox start <session>`: Create a session
-- `/matchbox begin <session>`: Begin a session
-- `/matchbox stop <session>`: Stop and remove a session
-- `/matchbox remove <session>`: Deprecated alias for stop
+- `/matchbox start <session>`: Create a waiting session and join it.
+- `/matchbox begin <session>`: Start a waiting session that meets the player and spawn requirements.
+- `/matchbox stop <session>`: End and remove a session, including normal cleanup for an active game.
+- `/matchbox remove <session>`: Remove the session record without the normal active-game teardown. Use `stop` for active games.
 
 ### Setup Tools (Recommended)
 
-Use setup tools for map authoring and world-local map configs.
+Run setup tools as an admin in the target world.
 
 #### Metadata and Validation
 
-- `/mb setup init <map-id> [display name]`
+- `/mb setup help`
+- `/mb setup init [<map-id> [display name]]` (defaults to the current world and records the executing player as creator)
 - `/mb setup info`
 - `/mb setup validate`
 - `/mb setup importlegacy [overwrite]`
@@ -55,8 +56,11 @@ Use setup tools for map authoring and world-local map configs.
 - `/mb setup clearspawns [confirm]`
 - `/mb setup clearseats [confirm]`
 
-#### Discussion Seat Order
+Run `clearspawns` or `clearseats` without arguments first, then repeat with `confirm` in the same world.
 
+#### Eligible Discussion Seats
+
+- `/mb setup listseatspawns`
 - `/mb setup seatspawns list`
 - `/mb setup seatspawns add <seat-number>`
 - `/mb setup seatspawns remove <seat-number>`
@@ -67,18 +71,17 @@ Use setup tools for map authoring and world-local map configs.
 - `/matchbox setdiscussion <session>`: Set session discussion location
 - `/matchbox skip`: Skip current phase
 - `/matchbox cleanup`: Emergency nametag restore
+- `/matchbox nick <player> <nick>`, `/matchbox nick random <player>`, and `/matchbox nick reset <player>`: Manage another player's nickname.
 
 ### Debug Commands
 
-- `/matchbox debug`: Print debug state for your session
-- `/matchbox debugstart <session>`: Force-begin for testing
+- `/matchbox debug`: Print server-wide session debug state.
+- `/matchbox debugstart <session>`: Start for testing without enforcing the usual player minimum. The session still needs at least one player, cannot exceed the maximum, and must meet spawn requirements.
 - `/mb debug eliminate <player> [defer-win]` (`matchbox.admin`): Eliminate an online player by Minecraft account name and put them in spectator mode. Without `defer-win`, the game may end immediately. With it, Matchbox checks for a winner after resolving votes at the end of this round's voting phase.
 
 ## Permissions
 
-- `matchbox.play`: Player command access
-- `matchbox.admin`: Admin and setup command access
-- `matchbox.debug`: Debug command access
+`matchbox.admin` grants admin, setup, and debug command access. Ordinary player commands do not require a separate Matchbox permission.
 
 ## Common Workflows
 
@@ -88,7 +91,7 @@ Use setup tools for map authoring and world-local map configs.
 2. Run `/mb setup init <map-id> [display name]`.
 3. Add spawns with `/mb setup setspawn`.
 4. Add seats with `/mb setup setseat <number>`.
-5. Set seat order with `/mb setup seatspawns set ...`.
+5. Set eligible seats with `/mb setup seatspawns set ...`.
 6. Run `/mb setup validate`.
 7. Ship the world folder with `matchbox-map.yml`.
 
@@ -104,5 +107,5 @@ Use setup tools for map authoring and world-local map configs.
 - Map geometry editing is provided through `/mb setup ...` subcommands.
 - Most location edits apply immediately.
 - Commands use Minecraft's built-in command system, so the chat bar suggests subcommands, session names and confirmation options, and highlights invalid input in red before you press Enter.
-- Seat numbers and spawn indexes must be whole numbers of 1 or more; anything else is rejected while typing.
-- Admin-only subcommands are hidden from players without `matchbox.admin`.
+- Individual seat numbers and spawn indexes are Brigadier integers of 1 or more. The comma-separated list passed to `seatspawns set` is validated on submission.
+- Admin branches such as `setup` and `debug` are hidden without `matchbox.admin`. Some targeted nickname forms check permissions when submitted.

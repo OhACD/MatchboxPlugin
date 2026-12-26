@@ -6,7 +6,7 @@ This folder contains user-facing and contributor documentation for the Matchbox 
 
 - **[GettingStarted.md](GettingStarted.md)** — Installation and setup guide
 - **[Commands.md](Commands.md)** — Complete command reference with examples
-- **[Configuration.md](Configuration.md)** — Configuration file guide with all options
+- **[Configuration.md](Configuration.md)** — Server settings, map config precedence, and legacy migration
 - **[MapMakers.md](MapMakers.md)** — Step-by-step guide for creating drop-and-play map packages
 - **[API.md](API.md)** — API documentation for developers
 - **[Contributing.md](Contributing.md)** — Contribution guidelines and workflow
@@ -14,11 +14,11 @@ This folder contains user-facing and contributor documentation for the Matchbox 
 
 ## For the Wiki
 
-The `wiki-pages/` directory in the repository root contains wiki-ready versions of these documents, formatted for the GitHub Wiki. See `WIKI.md` in the repository root for wiki setup instructions.
+The [wiki staging directory](../wiki-pages/README.md) contains summaries and links to these canonical guides. See the [Wiki Setup Guide](../WIKI.md) for publication instructions.
 
 ## Additional Resources
 
-- **Full API Documentation**: See `MatchboxAPI_Docs.md` in the repository root for comprehensive API examples and best practices
+- **[API reference](../MatchboxAPI_Docs.md)**: Lifecycle, threading, and extension hooks
 - **Changelog**: See `CHANGELOG.md` in the repository root for release history
 - **Development Policy**: See `DEVELOPMENT_POLICY.md` in the repository root for the project's development approach
 - **Production Readiness**: See [ProductionReadiness.md](ProductionReadiness.md) for release gates and validation expectations
@@ -40,7 +40,7 @@ Start with [GettingStarted.md](GettingStarted.md) for installation, then refer t
 
 ### For Developers
 Start with [API.md](API.md) for integration basics, then refer to:
-- `MatchboxAPI_Docs.md` (repository root) for detailed examples
+- [API reference](../MatchboxAPI_Docs.md) for lifecycle and extension details
 - [Contributing.md](Contributing.md) if you want to contribute
 - [ProductionReadiness.md](ProductionReadiness.md) for release hardening and validation gates
 

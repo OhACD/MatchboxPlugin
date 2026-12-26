@@ -6,7 +6,7 @@ This checklist defines the minimum bar for calling a Matchbox update production 
 
 A release is production ready only when all of the following are true:
 
-- `./gradlew clean check jacocoTestReport build` passes locally and in CI
+- `./gradlew clean check jacocoTestReport --warning-mode all --info` and `./gradlew assemble` pass locally and in CI; the packaging job verifies the JAR's expanded version and main class
 - Public API Javadocs generate without warning-heavy regressions
 - GitHub Actions CI passes on the target release branch or tag
 - Release artifacts are built from a version tag (`v*`)

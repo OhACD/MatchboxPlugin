@@ -25,11 +25,15 @@ Use this for map-specific data:
 - Map metadata (`map.id`, `map.display-name`, `map.creator`)
 - Seat locations
 - Spawn locations
-- Discussion seat spawn order
+- Eligible discussion seat IDs
 
 This is the preferred source for map packages and multi-map servers.
 
+Precedence is per key: world-local spawn locations, seat locations, and eligible seat IDs each replace their global counterparts when present, without merging entries. A missing key falls back independently; an explicitly empty list can suppress fallback. On `/mb begin`, explicit session spawns and seat IDs take precedence. Matchbox chooses the target world from the session's discussion location, then its first spawn, then its first player.
+
 ## Global Config Fields
+
+The examples below show commonly changed settings. See the [bundled config](../src/main/resources/config.yml) for all shipped keys and defaults.
 
 ### Session and Player Limits
 
@@ -90,16 +94,18 @@ sign-mode:
 
 ## World-Local Map Config Example
 
+Generate the metadata with `/mb setup init`; it records the installed plugin version. This minimal example uses one seat and one spawn to illustrate the format, not a full arena.
+
 ```yaml
 map:
   id: creator_map
   display-name: Creator Map
   creator: MapMaker
   schema-version: 1
-  plugin-version: 0.9.7
+  plugin-version: '0.9.9'
 
 discussion:
-  seat-spawns: [1, 2, 3, 4, 5, 6, 7]
+  seat-spawns: [1]
   seat-locations:
     1:
       world: creator-world
@@ -138,6 +144,8 @@ If you have old seat/spawn config in `plugins/Matchbox/config.yml`:
 3. Use `/mb setup importlegacy overwrite` to force replacement.
 4. Validate with `/mb setup validate`.
 
+Startup migration only scans already-loaded worlds that already have a map config. It can fill empty geometry from resolvable legacy data. Normal import preserves populated local sections; `overwrite` replaces geometry but does not rename the saved worlds.
+
 ## Troubleshooting
 
 ### Game starts with global fallback instead of map config
@@ -148,8 +156,8 @@ If you have old seat/spawn config in `plugins/Matchbox/config.yml`:
 
 ### Import copied seats but not spawns
 
-- Use latest 0.9.7 build with the import empty-list fix.
-- Re-run `/mb setup importlegacy overwrite`.
+- Check that the worlds used by the legacy spawn locations are loaded.
+- Re-save spawns in the target world if the legacy locations point elsewhere. Use `overwrite` only if you intend to replace existing world-local geometry.
 
 ### Missing worlds in saved locations
 
