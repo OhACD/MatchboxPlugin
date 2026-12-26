@@ -17,6 +17,7 @@ Join a waiting session. Games that have already started are not joinable.
 
 ### `/matchbox leave [session]`
 Leave your active game. To leave a waiting session, supply its name.
+Disconnecting also removes you from any waiting sessions you joined. Waiting sessions are removed when their last player leaves.
 
 ### `/matchbox list`
 List nonempty waiting and active sessions.

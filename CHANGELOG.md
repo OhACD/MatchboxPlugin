@@ -14,6 +14,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ### Fixed
 
+- **Disconnected players still counted in waiting sessions** — disconnecting now frees the player's slot and removes any waiting session they leave empty.
 - **Joining ignored the configured player limit** — `/mb join` now uses the same `session.max-players` as `/mb begin` and shows the effective limit when a session is full.
 - **Update checker nagged newer builds to "update" to older ones** — versions are now compared numerically, so a server running a version newer than the latest Modrinth upload (e.g. right after a GitHub release) no longer tells players that the older version is "newer". Failed update checks now log a single warning and show "Could not fetch version info" instead of throwing a stack trace on every join.
 

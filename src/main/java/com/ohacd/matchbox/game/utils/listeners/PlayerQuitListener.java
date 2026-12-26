@@ -18,27 +18,35 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import java.util.UUID;
 
 /**
- * Handles player disconnections during active games.
+ * Handles player disconnections from waiting sessions and active games.
  *
  * <p>Policy (CHANGELOG 0.9.8): a disconnect is treated as a leave, not an
  * elimination. We fire {@link PlayerLeaveEvent} with {@code DISCONNECTED},
  * log it to the session flow logger, remove the player from the alive set,
  * and if the session has no remaining online participants we run the full
- * {@link GameManager#endGame(String)} so signs, chat-pipeline state, skins,
+ * {@link GameActionPort#endGame(String)} so signs, chat-pipeline state, skins,
  * holograms, and timers are all cleaned up rather than just marking the
  * {@link GameSession} inactive.</p>
  */
 public class PlayerQuitListener implements Listener {
     private final GameActionPort gameManager;
+    private final SessionManager sessionManager;
 
-    public PlayerQuitListener(GameActionPort gameManager) {
+    public PlayerQuitListener(GameActionPort gameManager, SessionManager sessionManager) {
         this.gameManager = gameManager;
+        this.sessionManager = sessionManager;
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
+
+        for (GameSession session : sessionManager.getAllSessions()) {
+            if (!session.isActive() && session.removePlayer(player) && session.getPlayerCount() == 0) {
+                sessionManager.removeSession(session.getName());
+            }
+        }
 
         SessionGameContext context = gameManager.getContextForPlayer(playerId);
         if (context == null) {
@@ -117,8 +125,7 @@ public class PlayerQuitListener implements Listener {
             if (matchboxPlugin == null) {
                 return;
             }
-            SessionManager sessionManager = matchboxPlugin.getSessionManager();
-            GameSession session = sessionManager == null ? null : sessionManager.getSession(sessionName);
+            GameSession session = sessionManager.getSession(sessionName);
 
             int remainingOnline = 0;
             for (UUID participantId : gameState.getAllParticipatingPlayerIds()) {
