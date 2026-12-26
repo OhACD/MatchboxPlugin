@@ -914,9 +914,9 @@ public class MatchboxCommand {
             }
         }
 
-        // Check if session is full (max 7 players)
-        if (session.getPlayerCount() >= 7) {
-            sender.sendMessage("§cThis session is full! Maximum 7 players allowed.");
+        int maxPlayers = gameManager.getConfigManager().getMaxPlayers();
+        if (session.getPlayerCount() >= maxPlayers) {
+            sender.sendMessage("§cThis session is full! Maximum " + maxPlayers + " players allowed.");
             return true;
         }
 

@@ -91,8 +91,8 @@ public class VotingPhaseHandler {
         for (Player player : alivePlayers) {
             if (player != null && player.isOnline()) {
                 player.sendMessage("§e§lHow to Vote:");
-                player.sendMessage("§7- Right-click a voting paper in your inventory");
-                player.sendMessage("§7- Left-click a voting paper in your inventory");
+                player.sendMessage("§7- Open your inventory to find your voting papers, including any above the hotbar.");
+                player.sendMessage("§7- Left-click or right-click a voting paper in your inventory to vote.");
                 player.sendMessage("§e§l- You can choose to not vote");
                 if (requiredVotes > 0 && alivePlayerCount > 0) {
                     player.sendMessage("§7- Threshold: §e" + requiredVotes + "/" + alivePlayerCount + " §7votes required to eliminate a player");

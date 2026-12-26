@@ -44,6 +44,8 @@ session:
   min-spawn-locations: 1
 ```
 
+`session.max-players` controls both joining and starting a session. The maximum supported setting is 20; the default is 7.
+
 ### Phase Durations
 
 ```yaml

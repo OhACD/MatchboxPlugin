@@ -8,8 +8,13 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 - **Mid-round elimination for testing** — admins can use `/mb debug eliminate <player>` to make an online player a spectator immediately. Add `defer-win` to wait until the end of voting before checking for a winner.
 
+### Changed
+
+- **Voting papers for larger sessions** — papers now fill the hotbar first, then the rows above it from left to right, up to 20 papers. The voting instructions tell players to open their inventory.
+
 ### Fixed
 
+- **Joining ignored the configured player limit** — `/mb join` now uses the same `session.max-players` as `/mb begin` and shows the effective limit when a session is full.
 - **Update checker nagged newer builds to "update" to older ones** — versions are now compared numerically, so a server running a version newer than the latest Modrinth upload (e.g. right after a GitHub release) no longer tells players that the older version is "newer". Failed update checks now log a single warning and show "Could not fetch version info" instead of throwing a stack trace on every join.
 
 ## [0.9.9] - 2026-12-25

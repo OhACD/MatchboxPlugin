@@ -2,6 +2,7 @@ package com.ohacd.matchbox.game.utils.listeners;
 
 import com.ohacd.matchbox.game.GameSessionQuery;
 import com.ohacd.matchbox.game.SessionGameContext;
+import com.ohacd.matchbox.game.utils.GamePhase;
 import com.ohacd.matchbox.game.utils.Managers.InventoryManager;
 
 import org.bukkit.entity.Player;
@@ -14,6 +15,7 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 
 /**
  * Prevents players from moving or dropping game items.
@@ -31,14 +33,15 @@ public class GameItemProtectionListener implements Listener {
      * Checks if a player is in an active game session.
      */
     private boolean isPlayerInActiveGame(Player player) {
+        return getActiveContext(player) != null;
+    }
+
+    private SessionGameContext getActiveContext(Player player) {
         if (player == null || !player.isOnline()) {
-            return false;
+            return null;
         }
         SessionGameContext context = gameManager.getContextForPlayer(player.getUniqueId());
-        if (context == null) {
-            return false;
-        }
-        return context.getGameState().isGameActive();
+        return context != null && context.getGameState().isGameActive() ? context : null;
     }
     
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -50,24 +53,19 @@ public class GameItemProtectionListener implements Listener {
         Player player = (Player) event.getWhoClicked();
         
         // Only protect items if player is in an active game
-        if (!isPlayerInActiveGame(player)) {
+        SessionGameContext context = getActiveContext(player);
+        if (context == null) {
             return;
         }
         
         // Check if clicking a game item
         ItemStack clicked = event.getCurrentItem();
+        if (InventoryManager.isVotingPaperOrUsedIndicator(clicked)) {
+            // VotePaperListener handles voting before this protection handler.
+            event.setCancelled(true);
+            return;
+        }
         if (clicked != null && InventoryManager.isGameItem(clicked)) {
-            // For voting papers, allow right-click ONLY during voting phase
-            if (InventoryManager.isVotingPaper(clicked)) {
-                // Right-click is handled by VotePaperListener - prevent all other interactions
-                if (!event.getClick().isRightClick()) {
-                    event.setCancelled(true);
-                    return;
-                }
-                // Right-click will be handled by VotePaperListener
-                return;
-            }
-            
             // For all other game items (role paper, ability papers, crossbow, arrow):
             // Prevent ALL interactions except right-click for ability activation
             // This includes: left-click, shift-click, number key (hotkey), middle-click, etc.
@@ -132,19 +130,9 @@ public class GameItemProtectionListener implements Listener {
             }
         }
         
-        // Prevent moving items into voting paper slots (0-6) during voting phase
-        if (slot >= 0 && slot <= 6) {
-            ItemStack item = event.getCurrentItem();
-            if (item != null && InventoryManager.isVotingPaper(item)) {
-                // Allow right-click for voting, prevent all other interactions
-                if (!event.getClick().isRightClick()) {
-                    event.setCancelled(true);
-                }
-            }
-            // Prevent placing items in voting slots
-            if (cursor != null && !InventoryManager.isVotingPaper(cursor)) {
-                event.setCancelled(true);
-            }
+        if (cursor != null && context.getPhaseManager().isPhase(GamePhase.VOTING)
+                && event.getClickedInventory() instanceof PlayerInventory && InventoryManager.isVotingPaperSlot(slot)) {
+            event.setCancelled(true);
         }
         
         // Prevent moving items into hotbar slots 7 and 8 (crossbow and arrow)
@@ -170,7 +158,8 @@ public class GameItemProtectionListener implements Listener {
         Player player = (Player) event.getWhoClicked();
         
         // Only protect items if player is in an active game
-        if (!isPlayerInActiveGame(player)) {
+        SessionGameContext context = getActiveContext(player);
+        if (context == null) {
             return;
         }
         
@@ -182,13 +171,15 @@ public class GameItemProtectionListener implements Listener {
         }
         
         // Prevent dragging items into game item slots
+        boolean voting = context.getPhaseManager().isPhase(GamePhase.VOTING);
         for (int slot : event.getRawSlots()) {
             if (slot == InventoryManager.getRolePaperSlot() ||
                 slot == InventoryManager.getSwipeCurePaperSlot() ||
                 slot == InventoryManager.getVisionSightPaperSlot() ||
                 slot == InventoryManager.getCrossbowHotbarSlot() ||
                 slot == InventoryManager.getArrowHotbarSlot() ||
-                (slot >= 0 && slot <= 6)) { // Voting paper slots
+                (voting && event.getView().getInventory(slot) instanceof PlayerInventory
+                        && InventoryManager.isVotingPaperSlot(event.getView().convertSlot(slot)))) {
                 event.setCancelled(true);
                 return;
             }

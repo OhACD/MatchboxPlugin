@@ -40,7 +40,7 @@ import java.util.Set;
 
 /**
  * Main plugin class for Matchbox - a social deduction game for Minecraft.
- * Supports parallel game sessions with up to 7 players each.
+ * Supports parallel game sessions with configurable player limits.
  */
 public final class Matchbox extends JavaPlugin {
     // Project status, versioning and update name

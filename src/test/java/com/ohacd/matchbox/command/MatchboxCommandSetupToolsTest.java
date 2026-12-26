@@ -4,7 +4,9 @@ import com.ohacd.matchbox.Matchbox;
 import com.ohacd.matchbox.game.GameManager;
 import com.ohacd.matchbox.game.config.ConfigManager;
 import com.ohacd.matchbox.game.nick.NickManager;
+import com.ohacd.matchbox.game.session.GameSession;
 import com.ohacd.matchbox.game.session.SessionManager;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import com.mojang.brigadier.CommandDispatcher;
@@ -16,9 +18,13 @@ import org.bukkit.entity.Player;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -90,6 +97,34 @@ class MatchboxCommandSetupToolsTest {
     private List<String> suggest(CommandSender sender, String input) {
         return dispatcher.getCompletionSuggestions(dispatcher.parse(input, sourceOf(sender))).join()
                 .getList().stream().map(Suggestion::getText).toList();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"10, 7, true", "10, 10, false", "4, 4, false", "7, 7, false"})
+    void shouldEnforceConfiguredJoinCapacity(int maxPlayers, int occupied, boolean canJoin) throws CommandSyntaxException {
+        GameSession session = new GameSession("arena");
+        IntStream.range(0, occupied).forEach(i -> {
+            Player member = mock(Player.class);
+            when(member.isOnline()).thenReturn(true);
+            when(member.getUniqueId()).thenReturn(UUID.randomUUID());
+            session.addPlayer(member);
+        });
+        when(sessionManager.getSession("arena")).thenReturn(session);
+        when(configManager.getMaxPlayers()).thenReturn(maxPlayers);
+        when(player.getUniqueId()).thenReturn(UUID.randomUUID());
+        when(player.isOnline()).thenReturn(true);
+
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getPlayer(player.getUniqueId())).thenReturn(player);
+            run(player, "matchbox join arena");
+        }
+
+        assertThat(session.hasPlayer(player)).isEqualTo(canJoin);
+        if (canJoin) {
+            verify(player).sendMessage("§aYou joined session 'arena'!");
+        } else {
+            verify(player).sendMessage("§cThis session is full! Maximum " + maxPlayers + " players allowed.");
+        }
     }
 
     @Test

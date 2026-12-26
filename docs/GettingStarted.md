@@ -16,6 +16,8 @@
 
 `/mb list` shows nonempty waiting and active sessions. During a game, use `/mb leave` to leave; to leave a waiting session, use `/mb leave arena`. Admins can stop the game and restore players with `/mb stop arena`.
 
+During Voting, open your inventory and left-click or right-click a voting paper. Papers fill the hotbar first, then the rows above it from left to right. You receive one for each other living, online player.
+
 ## Configure and troubleshoot
 
 - For a custom arena, stand in its world and use `/mb setup init`, `/mb setup setspawn`, and `/mb setup setseat <number>`. Set the eligible discussion seats and run `/mb setup validate` before playing. See the [map setup workflow](MapMakers.md#recommended-workflow).

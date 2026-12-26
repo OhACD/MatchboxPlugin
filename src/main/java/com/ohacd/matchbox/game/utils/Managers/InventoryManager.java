@@ -37,8 +37,11 @@ public class InventoryManager {
     private static final int VISION_SIGHT_PAPER_SLOT = 28; // Above hotbar slot 1 (also used for Spark Swap)
     private static final int CROSSBOW_HOTBAR_SLOT = 7; // Hotbar slot 7 (second from right)
     private static final int ARROW_HOTBAR_SLOT = 8; // Hotbar slot 8 (rightmost)
-    private static final int VOTING_PAPER_START_SLOT = 0; // First slot for voting papers
-    private static final int VOTING_PAPER_END_SLOT = 6; // Last slot before crossbow (slot 7)
+    private static final int[] VOTING_PAPER_SLOTS = {
+        0, 1, 2, 3, 4, 5, 6, 7, 8,
+        27, 28, 29, 30, 31, 32, 33, 34, 35,
+        18, 19
+    };
 
     private static NamespacedKey VOTE_TARGET_KEY;
     
@@ -299,9 +302,8 @@ public class InventoryManager {
     }
     
     /**
-     * Gives voting papers to a player for all alive players.
-     * Papers fill slots 0-6 (before crossbow slot 7).
-     * Each paper corresponds to one alive player.
+     * Gives voting papers for other online, alive players.
+     * Papers fill the hotbar, then the rows above it, left to right.
      */
     public void giveVotingPapers(Player voter, Collection<Player> alivePlayers) {
         if (voter == null || !voter.isOnline()) {
@@ -332,14 +334,11 @@ public class InventoryManager {
                 }
             }
             
-            // Limit to max 7 players (slots 0-6)
-            int maxPapers = Math.min(voteablePlayers.size(), 7);
-            
-            // Give voting papers starting from slot 0
+            int maxPapers = Math.min(voteablePlayers.size(), VOTING_PAPER_SLOTS.length);
             for (int i = 0; i < maxPapers; i++) {
                 Player target = voteablePlayers.get(i);
                 ItemStack votePaper = createVotingPaper(target);
-                inv.setItem(VOTING_PAPER_START_SLOT + i, votePaper);
+                inv.setItem(VOTING_PAPER_SLOTS[i], votePaper);
                 votingPapers.put(target.getUniqueId(), votePaper);
             }
             
@@ -352,7 +351,7 @@ public class InventoryManager {
     }
     
     /**
-     * Clears voting papers from a player's inventory.
+     * Clears voting papers and their used indicators from a player's inventory.
      */
     public void clearVotingPapers(Player player) {
         if (player == null || !player.isOnline()) {
@@ -365,11 +364,10 @@ public class InventoryManager {
                 return;
             }
             
-            // Clear slots 0-6
-            for (int i = VOTING_PAPER_START_SLOT; i <= VOTING_PAPER_END_SLOT; i++) {
-                ItemStack item = inv.getItem(i);
-                if (item != null && item.getType() == Material.PAPER && isVotingPaper(item)) {
-                    inv.setItem(i, null);
+            for (int slot : VOTING_PAPER_SLOTS) {
+                ItemStack item = inv.getItem(slot);
+                if (isVotingPaperOrUsedIndicator(item)) {
+                    inv.setItem(slot, null);
                 }
             }
             
@@ -431,21 +429,27 @@ public class InventoryManager {
      * Checks if an item is a voting paper.
      */
     public static boolean isVotingPaper(ItemStack item) {
-        if (item == null || item.getType() != Material.PAPER) {
-            return false;
-        }
-        
+        return item != null && item.getType() == Material.PAPER && hasVotingPaperName(item);
+    }
+
+    public static boolean isVotingPaperOrUsedIndicator(ItemStack item) {
+        return item != null && (item.getType() == Material.PAPER || item.getType() == Material.GRAY_DYE)
+                && hasVotingPaperName(item);
+    }
+
+    private static boolean hasVotingPaperName(ItemStack item) {
         ItemMeta meta = item.getItemMeta();
-        if (meta == null) {
-            return false;
+        String displayName = meta == null ? null : meta.getDisplayName();
+        return displayName != null && displayName.startsWith("§eVote: ");
+    }
+
+    public static boolean isVotingPaperSlot(int slot) {
+        for (int votingSlot : VOTING_PAPER_SLOTS) {
+            if (slot == votingSlot) {
+                return true;
+            }
         }
-        
-        String displayName = meta.getDisplayName();
-        if (displayName == null) {
-            return false;
-        }
-        
-        return displayName.startsWith("§eVote: ");
+        return false;
     }
     
     /**
