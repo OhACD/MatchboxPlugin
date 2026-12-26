@@ -15,8 +15,12 @@ All commands can be used as:
 ### `/matchbox join <session>`
 Join a waiting session. Games that have already started are not joinable.
 
+### `/matchbox spectate <session>`
+Teleport to a running session's arena spawn in Minecraft spectator mode. You don't take up a player slot, get a role, or vote. Leave any game or waiting session before spectating.
+
 ### `/matchbox leave [session]`
 Leave your active game. To leave a waiting session, supply its name.
+Use `/mb leave` to stop spectating and return to your previous location and game mode. This also happens when the game ends or you disconnect.
 Disconnecting also removes you from any waiting sessions you joined. Waiting sessions are removed when their last player leaves.
 
 ### `/matchbox list`

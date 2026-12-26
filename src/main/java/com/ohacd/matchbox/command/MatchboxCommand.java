@@ -82,6 +82,7 @@ public class MatchboxCommand {
                 .then(sessionCommand("debugstart", this::handleDebugBegin, true, true))
                 .then(sessionCommand("stop", this::handleStop, true, true))
                 .then(sessionCommand("join", this::handleJoin, false, true))
+                .then(createSpectateCommand())
                 .then(sessionCommand("leave", this::handleLeave, false, true))
                 .then(sessionCommand("setdiscussion", this::handleSetDiscussion, true, true))
                 .then(sessionCommand("remove", this::handleRemove, true, true))
@@ -143,6 +144,25 @@ public class MatchboxCommand {
             literal.requires(MatchboxCommand::isAdmin);
         }
         return literal;
+    }
+
+    private LiteralArgumentBuilder<CommandSourceStack> createSpectateCommand() {
+        return Commands.literal("spectate")
+                .executes(ctx -> {
+                    ctx.getSource().getSender().sendMessage("§cUsage: /matchbox spectate <session>");
+                    return 0;
+                })
+                .then(Commands.argument("session", StringArgumentType.word())
+                        .suggests((ctx, builder) -> suggestSessionNames(gameManager.getSpectatableSessionNames(), builder))
+                        .executes(ctx -> {
+                            CommandSender sender = ctx.getSource().getSender();
+                            if (!(sender instanceof Player player)) {
+                                sender.sendMessage("§cThis command can only be used by players.");
+                                return 0;
+                            }
+                            return gameManager.spectate(player, StringArgumentType.getString(ctx, "session"))
+                                    ? Command.SINGLE_SUCCESS : 0;
+                        }));
     }
 
     private LiteralArgumentBuilder<CommandSourceStack> createSetupCommand() {
@@ -231,8 +251,12 @@ public class MatchboxCommand {
     }
 
     private CompletableFuture<Suggestions> suggestSessions(CommandContext<CommandSourceStack> ctx, SuggestionsBuilder builder) {
+        return suggestSessionNames(sessionManager.getAllSessionNames(), builder);
+    }
+
+    private static CompletableFuture<Suggestions> suggestSessionNames(Set<String> names, SuggestionsBuilder builder) {
         String remaining = builder.getRemainingLowerCase();
-        for (String name : sessionManager.getAllSessionNames()) {
+        for (String name : names) {
             if (name.toLowerCase().startsWith(remaining)) {
                 builder.suggest(name);
             }
@@ -627,7 +651,7 @@ public class MatchboxCommand {
         // If game is active, end it first
         if (session.isActive()) {
             sender.sendMessage("§eEnding active game for session '" + sessionName + "'...");
-            gameManager.endGame(sessionName);
+            gameManager.endGame(session.getName());
         }
 
         // Remove the session
@@ -683,13 +707,17 @@ public class MatchboxCommand {
             return true;
         }
         
-        if (!(sender instanceof Player)) {
+        if (!(sender instanceof Player player)) {
             sender.sendMessage("§cThis command can only be used by players.");
             return true;
         }
 
         if (args.length < 2) {
             sender.sendMessage("§cUsage: /matchbox start <name>");
+            return true;
+        }
+        if (gameManager.isSpectating(player)) {
+            sender.sendMessage("§cUse /mb leave before creating a session.");
             return true;
         }
 
@@ -709,7 +737,7 @@ public class MatchboxCommand {
         }
 
         // Add creator to session
-        session.addPlayer((Player) sender);
+        session.addPlayer(player);
         sender.sendMessage("§aSession '" + sessionName + "' created! Use /matchbox join " + sessionName + " to join.");
         
         // Broadcast to all players that a new session was created
@@ -851,7 +879,7 @@ public class MatchboxCommand {
         session.setActive(true);
 
         // Start the game round with session name
-        gameManager.startRound(players, session.getSpawnLocations(), session.getDiscussionLocation(), sessionName);
+        gameManager.startRound(players, session.getSpawnLocations(), session.getDiscussionLocation(), session.getName());
 
         // Notify all players
         for (Player p : players) {
@@ -873,6 +901,10 @@ public class MatchboxCommand {
         }
 
         Player player = (Player) sender;
+        if (gameManager.isSpectating(player)) {
+            sender.sendMessage("§cUse /mb leave before joining a session.");
+            return true;
+        }
         String sessionName = args[1];
 
         GameSession session = sessionManager.getSession(sessionName);
@@ -940,6 +972,10 @@ public class MatchboxCommand {
         }
 
         Player player = (Player) sender;
+        if (gameManager.isSpectating(player)) {
+            gameManager.stopSpectating(player);
+            return true;
+        }
         
         // Check if player is in an active game
         SessionGameContext context = gameManager.getContextForPlayer(player.getUniqueId());
@@ -1397,7 +1433,8 @@ public class MatchboxCommand {
         sender.sendMessage("§e/matchbox stop <name> §7- Stop and remove a session");
         sender.sendMessage("§e/matchbox join <name> §7- Join a game session");
         sender.sendMessage("§e/matchbox remove <name> §7- Remove a session (deprecated, use stop)");
-        sender.sendMessage("§e/matchbox leave <name> §7- Leave a game session");
+        sender.sendMessage("§e/matchbox spectate <name> §7- Watch a running session");
+        sender.sendMessage("§e/matchbox leave [name] §7- Leave a game session or stop spectating");
         sender.sendMessage("§e/matchbox nick [name|random|reset] §7- Manage your in-game nick");
         sender.sendMessage("§e/matchbox setdiscussion <name> §7- Set discussion location");
         sender.sendMessage("§e/matchbox list §7- List all sessions");

@@ -121,6 +121,7 @@ public final class Matchbox extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new VoteItemListener(gameManager), this);
         getServer().getPluginManager().registerEvents(new VotePaperListener(gameManager), this);
         getServer().getPluginManager().registerEvents(new PlayerQuitListener(gameManager, sessionManager), this);
+        getServer().getPluginManager().registerEvents(gameManager.getSpectators(), this);
         
         // Register join listener for welcome messages
         getServer().getPluginManager().registerEvents(new PlayerJoinListener(this, versionChecker), this);

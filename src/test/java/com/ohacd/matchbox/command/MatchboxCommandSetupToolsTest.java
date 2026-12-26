@@ -226,7 +226,7 @@ class MatchboxCommandSetupToolsTest {
                 .filter(node -> node.canUse(source))
                 .map(node -> node.getName())
                 .toList();
-        assertThat(visible).containsExactlyInAnyOrder("join", "leave", "list", "nick");
+        assertThat(visible).containsExactlyInAnyOrder("join", "spectate", "leave", "list", "nick");
         verify(configManager, never()).getWorldMapMetadata(any());
     }
 

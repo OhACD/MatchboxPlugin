@@ -22,6 +22,7 @@ import com.ohacd.matchbox.game.phase.SwipePhaseHandler;
 import com.ohacd.matchbox.game.phase.VotingPhaseHandler;
 import com.ohacd.matchbox.game.session.GameSession;
 import com.ohacd.matchbox.game.session.SessionManager;
+import com.ohacd.matchbox.game.session.SessionSpectators;
 import com.ohacd.matchbox.game.nick.NickManager;
 import com.ohacd.matchbox.game.sign.SignModeManager;
 import com.ohacd.matchbox.game.state.GameState;
@@ -85,6 +86,7 @@ public class GameManager implements GameActionPort {
 
     // SessionManager — injected via constructor
     private final SessionManager sessionManager;
+    private final SessionSpectators spectators;
 
     // Active game sessions - each session has its own game state and context
     private final Map<String, SessionGameContext> activeSessions = new ConcurrentHashMap<>();
@@ -112,6 +114,7 @@ public class GameManager implements GameActionPort {
         this.plugin = plugin;
         this.hologramManager = hologramManager;
         this.sessionManager = sessionManager;
+        this.spectators = new SessionSpectators(plugin.getLogger());
 
         // Initialize shared systems
         this.configManager = new ConfigManager(plugin);
@@ -192,6 +195,59 @@ public class GameManager implements GameActionPort {
         return activeSessions.get(sessionName);
     }
 
+    public SessionSpectators getSpectators() {
+        return spectators;
+    }
+
+    public boolean isSpectating(Player player) {
+        return spectators.contains(player.getUniqueId());
+    }
+
+    public boolean stopSpectating(Player player) {
+        return spectators.leave(player);
+    }
+
+    public Set<String> getSpectatableSessionNames() {
+        return activeSessions.values().stream()
+            .filter(GameManager::isSpectatable)
+            .map(SessionGameContext::getSessionName)
+            .collect(Collectors.toSet());
+    }
+
+    private static boolean isSpectatable(SessionGameContext context) {
+        return context.getPhaseManager().getCurrentPhase() != GamePhase.ENDED && context.getGameState().isGameActive();
+    }
+
+    public boolean spectate(Player player, String sessionName) {
+        SessionGameContext context = activeSessions.values().stream()
+            .filter(candidate -> candidate.getSessionName().equalsIgnoreCase(sessionName) && isSpectatable(candidate))
+            .findFirst().orElse(null);
+        if (context == null) {
+            player.sendMessage("§cNo running session named '" + sessionName + "'.");
+            return false;
+        }
+        if (isSpectating(player)) {
+            player.sendMessage("§cUse /mb leave before spectating another session.");
+            return false;
+        }
+        if (getContextForPlayer(player.getUniqueId()) != null
+            || sessionManager.getAllSessions().stream().anyMatch(session -> session.hasPlayer(player))) {
+            player.sendMessage("§cLeave your current game or waiting session before spectating.");
+            return false;
+        }
+
+        List<Location> spawns = context.getCurrentSpawnLocations();
+        Location arena = spawns == null ? null : spawns.stream()
+            .filter(Objects::nonNull)
+            .filter(Location::isWorldLoaded)
+            .findFirst().orElse(null);
+        if (arena == null) {
+            player.sendMessage("§cSession '" + context.getSessionName() + "' has no available arena spawn.");
+            return false;
+        }
+        return spectators.enter(player, context.getSessionName(), arena);
+    }
+
     /**
      * Gets the game context for a player by finding which session they're in.
      * Returns null if player is not in any active game.
@@ -246,6 +302,7 @@ public class GameManager implements GameActionPort {
 
             // Clean up context resources
             context.cleanup();
+            spectators.endSession(sessionName);
 
             // Drop any chat pipeline state held against this session name so
             // SessionChatHandler instances and registered processors don't leak.
@@ -358,6 +415,16 @@ public class GameManager implements GameActionPort {
         if (sessionName == null || sessionName.trim().isEmpty()) {
             plugin.getLogger().warning("Attempted to start game with no session name");
             return;
+        }
+
+        if (players.stream().filter(Objects::nonNull).anyMatch(this::isSpectating)) {
+            players = players.stream()
+                .filter(player -> player == null || !player.isOnline() || stopSpectating(player))
+                .toList();
+            if (players.stream().noneMatch(player -> player != null && player.isOnline())) {
+                plugin.getLogger().warning("Cannot start session '" + sessionName + "': no players available after restoring spectators");
+                return;
+            }
         }
 
         // Get or create session context
