@@ -66,6 +66,17 @@ public class CheckProjectVersion {
     }
 
     /**
+     * Returns true only when a newer version than {@code current} was successfully fetched.
+     *
+     * @param current the running plugin version
+     * @param latest the latest published version, or null if it could not be fetched
+     * @return true if players should be told about an update
+     */
+    public static boolean isUpdateAvailable(String current, String latest) {
+        return latest != null && !isUpToDate(current, latest);
+    }
+
+    /**
      * Returns true when {@code current} is the same as or newer than {@code latest}.
      * Versions are compared numerically part by part ("0.9.10" > "0.9.9", "0.9.7.1" > "0.9.7"),
      * ignoring a leading "v". Falls back to a case-insensitive equality check if either

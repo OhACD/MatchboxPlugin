@@ -37,6 +37,14 @@ class CheckProjectVersionTest {
     }
 
     @Test
+    void updateIsOnlyAvailableWhenANewerVersionWasFetched() {
+        assertTrue(CheckProjectVersion.isUpdateAvailable("0.9.8", "0.9.9"));
+        assertFalse(CheckProjectVersion.isUpdateAvailable("0.9.9", "0.9.9"));
+        assertFalse(CheckProjectVersion.isUpdateAvailable("1.0.0", "0.9.9"));
+        assertFalse(CheckProjectVersion.isUpdateAvailable("0.9.9", null));
+    }
+
+    @Test
     void nonNumericVersionsFallBackToEquality() {
         assertTrue(CheckProjectVersion.isUpToDate("dev", "DEV"));
         assertFalse(CheckProjectVersion.isUpToDate("dev", "0.9.9"));

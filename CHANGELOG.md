@@ -10,13 +10,14 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ### Changed
 
+- **Update checker only speaks up when there is an update** — players are no longer messaged on every join with "running the latest version" or "Could not fetch version info"; the join notice now appears only when a newer version is found on Modrinth. Failed checks are still logged to the console.
 - **Voting papers for larger sessions** — papers now fill the hotbar first, then the rows above it from left to right, up to 20 papers. The voting instructions tell players to open their inventory.
 
 ### Fixed
 
 - **Disconnected players still counted in waiting sessions** — disconnecting now frees the player's slot and removes any waiting session they leave empty.
 - **Joining ignored the configured player limit** — `/mb join` now uses the same `session.max-players` as `/mb begin` and shows the effective limit when a session is full.
-- **Update checker nagged newer builds to "update" to older ones** — versions are now compared numerically, so a server running a version newer than the latest Modrinth upload (e.g. right after a GitHub release) no longer tells players that the older version is "newer". Failed update checks now log a single warning and show "Could not fetch version info" instead of throwing a stack trace on every join.
+- **Update checker nagged newer builds to "update" to older ones** — versions are now compared numerically, so a server running a version newer than the latest Modrinth upload (e.g. right after a GitHub release) no longer tells players that the older version is "newer". Failed update checks now log a single warning instead of throwing a stack trace on every join.
 
 ## [0.9.9] - 2026-12-25
 

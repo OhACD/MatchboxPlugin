@@ -74,26 +74,24 @@ public class PlayerJoinListener implements Listener {
             );
         }
 
-        // Checks the version that the player is running against the latest project version and notify the player
+        // Only notify the player when a newer version is available; stay silent otherwise
         plugin.getServer().getScheduler().runTaskLater(
                 plugin,
-                () -> {
-                    versionChecker.checkLatestVersion(latest -> {
-                        if (latest == null) {
-                            player.sendMessage("§cCould not fetch version info.");
+                () -> versionChecker.checkLatestVersion(latest -> {
+                    if (!CheckProjectVersion.isUpdateAvailable(currentVersion, latest)) {
+                        return;
+                    }
+                    // The check completes off the main thread; message the player from the main thread
+                    plugin.getServer().getScheduler().runTask(plugin, () -> {
+                        if (!player.isOnline()) {
                             return;
                         }
-
-                        if (CheckProjectVersion.isUpToDate(currentVersion, latest)) {
-                            player.sendMessage("§aYou're all good and running the latest version! (" + currentVersion + ")");
-                        } else {
-                            player.sendMessage("§eA newer version available: §b" + latest);
-                            player.sendMessage("§eYou are currently on: §c" + currentVersion);
-                            player.sendMessage("§eYou can download the latest version here:");
-                            player.sendMessage("§9§nhttps://modrinth.com/plugin/matchboxplugin");
-                        }
+                        player.sendMessage("§eA newer version available: §b" + latest);
+                        player.sendMessage("§eYou are currently on: §c" + currentVersion);
+                        player.sendMessage("§eYou can download the latest version here:");
+                        player.sendMessage("§9§nhttps://modrinth.com/plugin/matchboxplugin");
                     });
-                },
+                }),
                 50L
         );
     }
