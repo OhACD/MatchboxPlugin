@@ -18,16 +18,15 @@ import org.jetbrains.annotations.NotNull;
  *   <li>Add custom routing logic</li>
  * </ul>
  *
+ * <p>The default formatted message already includes a gray {@code [Spectator]} prefix
+ * for eliminated players and command spectators.</p>
+ *
  * <p>Example usage:</p>
  * <pre>
  * public class CustomChatProcessor implements ChatProcessor {
  *     public ChatProcessingResult process(ChatMessage message) {
- *         // Add custom prefix for spectators
- *         if (message.channel() == ChatChannel.SPECTATOR) {
- *             Component newMessage = Component.text("[SPEC] ").append(message.formattedMessage());
- *             return ChatProcessingResult.allowModified(message.withFormattedMessage(newMessage));
- *         }
- *         return ChatProcessingResult.allow(message);
+ *         Component newMessage = Component.text("[Arena] ").append(message.formattedMessage());
+ *         return ChatProcessingResult.allowModified(message.withFormattedMessage(newMessage));
  *     }
  * }
  * </pre>

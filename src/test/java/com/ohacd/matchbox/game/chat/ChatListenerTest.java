@@ -33,7 +33,7 @@ class ChatListenerTest {
         Player player = mock(Player.class);
         when(player.displayName()).thenReturn(LegacyComponentSerializer.legacySection().deserialize("§aGreenNick"));
 
-        Component formatted = ChatListener.buildFormattedMessageWithName(player, Component.text("hello"));
+        Component formatted = ChatListener.buildFormattedMessageWithName(player, Component.text("hello"), false);
         String legacy = LegacyComponentSerializer.legacySection().serialize(formatted);
 
         assertThat(legacy).contains("§aGreenNick");

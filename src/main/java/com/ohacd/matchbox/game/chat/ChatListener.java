@@ -35,14 +35,17 @@ public class ChatListener implements Listener {
         this.gameManager = gameManager;
     }
 
-    static Component buildFormattedMessageWithName(Player player, Component messageBody) {
+    static Component buildFormattedMessageWithName(Player player, Component messageBody, boolean isSpectator) {
         String displayName = PlayerNameUtils.displayName(player);
         Component playerName = LegacyComponentSerializer.legacySection().deserialize(displayName);
 
-        return Component.text("<", NamedTextColor.WHITE)
+        Component formattedMessage = Component.text("<", NamedTextColor.WHITE)
             .append(playerName)
             .append(Component.text("> ", NamedTextColor.WHITE))
             .append(messageBody);
+        return isSpectator
+            ? Component.text("[Spectator] ", NamedTextColor.GRAY).append(formattedMessage)
+            : formattedMessage;
     }
 
     @EventHandler
@@ -96,8 +99,7 @@ public class ChatListener implements Listener {
             // isSpectator already computed above; invert for the ChatMessage flag.
             boolean isAlivePlayer = !isSpectator;
 
-            // Create formatted message with player name prefix (supports legacy colour codes in nicks)
-            Component formattedMessageWithName = buildFormattedMessageWithName(player, event.message());
+            Component formattedMessageWithName = buildFormattedMessageWithName(player, event.message(), isSpectator);
 
             // Create chat message for pipeline processing
             ChatMessage chatMessage = new ChatMessage(

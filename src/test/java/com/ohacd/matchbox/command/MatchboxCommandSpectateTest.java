@@ -12,6 +12,8 @@ import com.ohacd.matchbox.utils.TestPluginFactory;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatcher;
 import org.mockito.MockedConstruction;
 
 import java.util.List;
@@ -33,6 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -140,7 +144,7 @@ class MatchboxCommandSpectateTest {
     }
 
     @Test
-    void spectatorsShareOnlyTheirOwnSessionsChat() throws Exception {
+    void spectatorChatIsPrefixedAndStaysInItsSession() throws Exception {
         var sameSessionWatcher = addWatcher("SameSessionWatcher", "Arena", arena);
         var otherContestant = player("OtherContestant");
         var otherArena = locationInLoadedWorld("other-arena");
@@ -149,39 +153,36 @@ class MatchboxCommandSpectateTest {
         var otherWatcher = addWatcher("OtherWatcher", "Other", otherArena);
         when(source.getSender()).thenReturn(watcher);
         assertThat(dispatcher.execute("matchbox spectate Arena", source)).isEqualTo(1);
+        when(watcher.displayName()).thenReturn(Component.text("WatcherNick", NamedTextColor.GREEN));
         registerChatRecipient(contestant);
 
         var listener = new ChatListener(games);
-        var spectatorChat = Component.text("spectator chat");
-        games.getChatPipelineManager().registerProcessor("Arena",
-            msg -> ChatProcessingResult.allow(msg.withFormattedMessage(spectatorChat)));
+        String watcherChat = "§7[Spectator] §f<§aWatcherNick§f> hello";
         var event = chatEvent(watcher);
         listener.onChat(event);
 
         verify(event).setCancelled(true);
-        verify(watcher).sendMessage(spectatorChat);
-        verify(sameSessionWatcher).sendMessage(spectatorChat);
-        verify(contestant, never()).sendMessage(spectatorChat);
-        verify(otherWatcher, never()).sendMessage(spectatorChat);
-        verify(otherContestant, never()).sendMessage(spectatorChat);
+        verify(watcher).sendMessage(chatLine(watcherChat));
+        verify(sameSessionWatcher).sendMessage(chatLine(watcherChat));
+        verify(contestant, never()).sendMessage(chatLine(watcherChat));
+        verify(otherWatcher, never()).sendMessage(chatLine(watcherChat));
+        verify(otherContestant, never()).sendMessage(chatLine(watcherChat));
 
-        var gameChat = Component.text("game chat");
-        games.getChatPipelineManager().clearProcessors("Arena");
-        games.getChatPipelineManager().registerProcessor("Arena",
-            msg -> ChatProcessingResult.allow(msg.withFormattedMessage(gameChat)));
+        String gameChat = "§f<Contestant> hello";
         var context = games.getContext("Arena");
         context.getPhaseManager().setPhase(GamePhase.DISCUSSION);
         listener.onChat(chatEvent(contestant));
-        verify(watcher).sendMessage(gameChat);
-        verify(sameSessionWatcher).sendMessage(gameChat);
-        verify(otherWatcher, never()).sendMessage(gameChat);
+        verify(watcher).sendMessage(chatLine(gameChat));
+        verify(sameSessionWatcher).sendMessage(chatLine(gameChat));
+        verify(otherWatcher, never()).sendMessage(chatLine(gameChat));
 
         context.getGameState().removeAlivePlayer(contestant.getUniqueId());
         listener.onChat(chatEvent(watcher));
-        verify(contestant, times(2)).sendMessage(gameChat);
+        verify(contestant).sendMessage(chatLine(watcherChat));
         listener.onChat(chatEvent(contestant));
-        verify(sameSessionWatcher, times(3)).sendMessage(gameChat);
-        verify(otherWatcher, never()).sendMessage(gameChat);
+        String eliminatedChat = "§7[Spectator] §f<Contestant> hello";
+        verify(sameSessionWatcher).sendMessage(chatLine(eliminatedChat));
+        verify(otherWatcher, never()).sendMessage(chatLine(eliminatedChat));
 
         dispatcher.execute("matchbox leave", source);
         var lobbyChat = chatEvent(watcher);
@@ -256,6 +257,20 @@ class MatchboxCommandSpectateTest {
         when(event.originalMessage()).thenReturn(Component.text("hello"));
         when(event.message()).thenReturn(Component.text("hello"));
         return event;
+    }
+
+    private static Component chatLine(String expected) {
+        return argThat(new ArgumentMatcher<>() {
+            @Override
+            public boolean matches(Component message) {
+                return message != null && expected.equals(LegacyComponentSerializer.legacySection().serialize(message));
+            }
+
+            @Override
+            public String toString() {
+                return expected;
+            }
+        });
     }
 
     @Test

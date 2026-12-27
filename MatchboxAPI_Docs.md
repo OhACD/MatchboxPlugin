@@ -34,6 +34,8 @@ Processors are called on the async chat path in registration order, before defau
 
 Incoming messages initially use `GAME` regardless of sender state, so use `isAlivePlayer()` to distinguish players from spectators in a processor. Default routing sends alive-player chat to participants and `/mb spectate` watchers in that session. Spectator chat is visible only to the session's eliminated participants and watchers. A processor can opt out with `GLOBAL`, which leaves the original Paper event on the normal chat path.
 
+The default `formattedMessage()` already includes a gray `[Spectator]` prefix for spectators. Processors can preserve it by appending the default component or replace the formatting entirely.
+
 ```java
 import com.ohacd.matchbox.api.ChatProcessor;
 import com.ohacd.matchbox.api.ChatProcessor.ChatProcessingResult;
@@ -41,20 +43,17 @@ import com.ohacd.matchbox.api.MatchboxAPI;
 import net.kyori.adventure.text.Component;
 
 class ArenaChat {
-    private final ChatProcessor prefixSpectators = message -> {
-        if (message.isAlivePlayer()) {
-            return ChatProcessingResult.allow(message);
-        }
-        Component prefixed = Component.text("[SPEC] ").append(message.formattedMessage());
+    private final ChatProcessor labelArenaMessages = message -> {
+        Component prefixed = Component.text("[Arena] ").append(message.formattedMessage());
         return ChatProcessingResult.allowModified(message.withFormattedMessage(prefixed));
     };
 
     boolean register(String session) {
-        return MatchboxAPI.registerChatProcessor(session, prefixSpectators);
+        return MatchboxAPI.registerChatProcessor(session, labelArenaMessages);
     }
 
     boolean unregister(String session) {
-        return MatchboxAPI.unregisterChatProcessor(session, prefixSpectators);
+        return MatchboxAPI.unregisterChatProcessor(session, labelArenaMessages);
     }
 }
 ```
