@@ -15,6 +15,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 
+import java.util.UUID;
+import java.util.logging.Level;
+
 /**
  * Main chat event listener that integrates with the chat pipeline system.
  * Handles intercepting chat messages and routing them through the pipeline.
@@ -49,25 +52,29 @@ public class ChatListener implements Listener {
      * @param event the asynchronous chat event
      */
     public void onChat(AsyncChatEvent event) {
-        // Only handle asynchronous chat events
-        if (!event.isAsynchronous()) {
-            return;
-        }
-
         Player player = event.getPlayer();
         if (player == null) {
             return;
         }
 
-        // Find which session the player is in (if any)
-        SessionGameContext context = gameManager.getContextForPlayer(player.getUniqueId());
-        if (context == null) {
-            // Player not in any active game - use normal server chat
+        UUID playerId = player.getUniqueId();
+        String watchedSession = gameManager.getWatchedSessionName(playerId);
+        if (watchedSession == null && !event.isAsynchronous()) {
             return;
         }
 
-        // Determine player type once — drives all gate decisions below.
-        boolean isSpectator = !context.getGameState().isAlive(player.getUniqueId());
+        SessionGameContext context = watchedSession == null
+            ? gameManager.getContextForPlayer(playerId)
+            : gameManager.getContext(watchedSession);
+        if (context == null) {
+            if (watchedSession != null) {
+                // The watched session may have ended before the spectator was restored.
+                event.setCancelled(true);
+            }
+            return;
+        }
+
+        boolean isSpectator = watchedSession != null || !context.getGameState().isAlive(playerId);
 
         // Gate: alive players during SWIPE phase are silenced via signs or holograms.
         // Spectators are intentionally exempted and fall through to the pipeline so
@@ -106,6 +113,12 @@ public class ChatListener implements Listener {
             var pipelineResult = gameManager.getChatPipelineManager()
                 .processMessage(context.getSessionName(), chatMessage);
 
+            if (watchedSession != null && (gameManager.getContext(watchedSession) != context
+                || !watchedSession.equals(gameManager.getWatchedSessionName(playerId)))) {
+                event.setCancelled(true);
+                return;
+            }
+
             // Handle pipeline result
             switch (pipelineResult.result()) {
                 case ALLOW -> {
@@ -127,12 +140,10 @@ public class ChatListener implements Listener {
             }
 
         } catch (Exception e) {
-            // On pipeline error: surface for diagnosis and let the event proceed.
-            // SWIPE-phase cancellation already happened above the try, so the only
-            // risk here is a transient global-leak for the offending message.
-            gameManager.getPlugin().getLogger().warning(
+            event.setCancelled(true);
+            gameManager.getPlugin().getLogger().log(Level.WARNING,
                 "Chat pipeline error for session '" + context.getSessionName()
-                    + "' sender=" + player.getName() + ": " + e.getMessage());
+                    + "' sender=" + player.getName(), e);
         }
     }
 }

@@ -4,6 +4,7 @@ import com.ohacd.matchbox.api.ChatChannel;
 import com.ohacd.matchbox.api.ChatMessage;
 import com.ohacd.matchbox.api.ChatProcessor;
 import com.ohacd.matchbox.api.ChatResult;
+import com.ohacd.matchbox.game.GameManager;
 import com.ohacd.matchbox.game.SessionGameContext;
 import com.ohacd.matchbox.game.state.GameState;
 import net.kyori.adventure.text.Component;
@@ -50,7 +51,7 @@ class SessionChatHandlerPostEliminationTest {
             true
         );
 
-        SessionChatHandler handler = new SessionChatHandler(context, plugin);
+        SessionChatHandler handler = new SessionChatHandler(context, plugin, mock(GameManager.class));
 
         // First message: player alive -> routes to GAME
         when(gameState.isAlive(senderId)).thenReturn(true);

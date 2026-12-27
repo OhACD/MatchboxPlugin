@@ -32,7 +32,7 @@ Register a `ChatProcessor` with `MatchboxAPI.registerChatProcessor(name, process
 
 Processors are called on the async chat path in registration order, before default routing. They can accept, modify, deny, or cancel a message using `ChatProcessor.ChatProcessingResult`. Do not call live Matchbox or Bukkit methods from the callback. This hook sees messages that reach the pipeline, not all chat; for example, alive-player Swipe chat is blocked before the pipeline.
 
-Incoming messages initially use `GAME` regardless of sender state, so use `isAlivePlayer()` to distinguish players from spectators in a processor. Default routing sends alive-player chat to all participants and spectator chat to spectators only. A processor can opt out with `GLOBAL`, which leaves the original Paper event on the normal chat path.
+Incoming messages initially use `GAME` regardless of sender state, so use `isAlivePlayer()` to distinguish players from spectators in a processor. Default routing sends alive-player chat to participants and `/mb spectate` watchers in that session. Spectator chat is visible only to the session's eliminated participants and watchers. A processor can opt out with `GLOBAL`, which leaves the original Paper event on the normal chat path.
 
 ```java
 import com.ohacd.matchbox.api.ChatProcessor;

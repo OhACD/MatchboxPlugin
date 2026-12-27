@@ -3,6 +3,8 @@ package com.ohacd.matchbox.game.chat;
 import com.ohacd.matchbox.api.ChatChannel;
 import com.ohacd.matchbox.api.ChatMessage;
 import com.ohacd.matchbox.api.ChatProcessor;
+import com.ohacd.matchbox.api.ChatResult;
+import com.ohacd.matchbox.game.GameManager;
 import com.ohacd.matchbox.game.SessionGameContext;
 import com.ohacd.matchbox.game.state.GameState;
 import org.bukkit.Bukkit;
@@ -30,10 +32,17 @@ public class SessionChatHandler implements ChatProcessor {
 
     private final SessionGameContext context;
     private final Plugin plugin;
+    private final GameManager gameManager;
 
-    public SessionChatHandler(@NotNull SessionGameContext context, @NotNull Plugin plugin) {
+    public SessionChatHandler(@NotNull SessionGameContext context, @NotNull Plugin plugin,
+                              @NotNull GameManager gameManager) {
         this.context = context;
         this.plugin = plugin;
+        this.gameManager = gameManager;
+    }
+
+    boolean isFor(SessionGameContext candidate) {
+        return context == candidate;
     }
 
     @Override
@@ -46,10 +55,10 @@ public class SessionChatHandler implements ChatProcessor {
 
         GameState gameState = context.getGameState();
 
-        // Check if player is in this session
         if (!gameState.getAllParticipatingPlayerIds().contains(message.senderId())) {
-            // Player not in this session, allow normal chat
-            return ChatProcessingResult.allow(message.withChannel(ChatChannel.GLOBAL));
+            return getSessionName().equals(gameManager.getWatchedSessionName(message.senderId()))
+                ? ChatProcessingResult.allow(message.withChannel(ChatChannel.SPECTATOR))
+                : ChatProcessingResult.deny(message);
         }
 
         // Always query live status — never cache. A stale cached value would route
@@ -73,6 +82,22 @@ public class SessionChatHandler implements ChatProcessor {
      * @param message the processed message to deliver
      */
     public void deliverMessage(@NotNull ChatMessage message) {
+        if (!Bukkit.isPrimaryThread()) {
+            Bukkit.getScheduler().runTask(plugin, () -> deliverIfCurrent(message));
+        } else {
+            deliverIfCurrent(message);
+        }
+    }
+
+    private void deliverIfCurrent(ChatMessage message) {
+        if (gameManager.getContext(getSessionName()) != context) {
+            return;
+        }
+        var current = process(message);
+        if (current.result() != ChatResult.ALLOW || current.message().channel() != message.channel()) {
+            return;
+        }
+
         GameState gameState = context.getGameState();
         Set<UUID> recipients = getChannelRecipients(message.channel(), gameState);
 
@@ -99,35 +124,19 @@ public class SessionChatHandler implements ChatProcessor {
      */
     @NotNull
     private Set<UUID> getChannelRecipients(@NotNull ChatChannel channel, @NotNull GameState gameState) {
-        Set<UUID> allParticipants = gameState.getAllParticipatingPlayerIds();
-        Set<UUID> alivePlayers = gameState.getAlivePlayerIds();
+        if (channel == ChatChannel.GLOBAL) {
+            return Collections.emptySet(); // Handled by normal chat.
+        }
 
-        return switch (channel) {
-            case GAME -> {
-                // Game channel: alive players + all spectators
-                Set<UUID> recipients = new HashSet<>(alivePlayers);
-                for (UUID participant : allParticipants) {
-                    if (!alivePlayers.contains(participant)) {
-                        recipients.add(participant); // Add spectators
-                    }
-                }
-                yield recipients;
-            }
-            case SPECTATOR -> {
-                // Spectator channel: only spectators
-                Set<UUID> recipients = new HashSet<>();
-                for (UUID participant : allParticipants) {
-                    if (!alivePlayers.contains(participant)) {
-                        recipients.add(participant); // Add spectators
-                    }
-                }
-                yield recipients;
-            }
-            case GLOBAL -> {
-                // Global channel: everyone on the server (handled by normal chat)
-                yield Collections.emptySet();
-            }
-        };
+        Set<UUID> alivePlayers = gameState.getAlivePlayerIds();
+        Set<UUID> recipients = new HashSet<>(gameState.getAllParticipatingPlayerIds());
+        if (channel == ChatChannel.SPECTATOR) {
+            recipients.removeAll(alivePlayers);
+        } else {
+            recipients.addAll(alivePlayers);
+        }
+        recipients.addAll(gameManager.getWatchingPlayerIds(getSessionName()));
+        return recipients;
     }
 
     /**

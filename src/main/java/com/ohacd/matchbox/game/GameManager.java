@@ -205,6 +205,15 @@ public class GameManager implements GameActionPort {
         return spectators;
     }
 
+    @Override
+    public String getWatchedSessionName(UUID playerId) {
+        return spectators.getWatchedSessionName(playerId);
+    }
+
+    public Set<UUID> getWatchingPlayerIds(String sessionName) {
+        return spectators.getWatchingPlayerIds(sessionName);
+    }
+
     public boolean isSpectating(Player player) {
         return spectators.contains(player.getUniqueId());
     }

@@ -27,8 +27,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Tracks session spectators on the server thread.
@@ -70,7 +73,8 @@ public final class SessionSpectators implements Listener {
         }
     }
 
-    private final Map<UUID, ReturnState> spectators = new HashMap<>();
+    // Chat reads command-watcher membership off-thread; spectator mutations remain on the server thread.
+    private final Map<UUID, ReturnState> spectators = new ConcurrentHashMap<>();
     private final Map<UUID, String> ghosts = new HashMap<>();
     private final Plugin plugin;
     private final Function<String, List<Player>> liveTargets;
@@ -86,7 +90,21 @@ public final class SessionSpectators implements Listener {
 
     /** Returns true if the player watches through {@code /mb spectate}. */
     public boolean contains(UUID playerId) {
-        return spectators.containsKey(playerId);
+        return playerId != null && spectators.containsKey(playerId);
+    }
+
+    /** Returns the session the player watches through {@code /mb spectate}, or null. */
+    public String getWatchedSessionName(UUID playerId) {
+        ReturnState state = playerId == null ? null : spectators.get(playerId);
+        return state == null ? null : state.sessionName();
+    }
+
+    /** Returns a snapshot of the command watchers of this session, excluding eliminated participants. */
+    public Set<UUID> getWatchingPlayerIds(String sessionName) {
+        return spectators.entrySet().stream()
+            .filter(entry -> sessionName.equals(entry.getValue().sessionName()))
+            .map(Map.Entry::getKey)
+            .collect(Collectors.toSet());
     }
 
     /** Returns true for any spectator, including eliminated participants. */

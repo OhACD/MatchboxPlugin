@@ -16,6 +16,7 @@ public enum ChatChannel {
 
     /**
      * Spectator chat channel - messages from spectators visible only to other spectators in the same session.
+     * This includes eliminated players and players watching through {@code /mb spectate}.
      * Alive players cannot see or send to this channel.
      */
     SPECTATOR,

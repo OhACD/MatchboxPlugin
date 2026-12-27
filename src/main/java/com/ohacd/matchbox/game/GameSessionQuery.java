@@ -19,6 +19,9 @@ public interface GameSessionQuery {
     /** Returns the active session context for the given player, or null if not in a game. */
     SessionGameContext getContextForPlayer(UUID playerId);
 
+    /** Returns the session the player watches through {@code /mb spectate}, or null. Safe for async chat. */
+    String getWatchedSessionName(UUID playerId);
+
     /** Returns the active session context for the given session name, or null if not active. */
     SessionGameContext getContext(String sessionName);
 

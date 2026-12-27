@@ -2,11 +2,16 @@ package com.ohacd.matchbox.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
+import com.ohacd.matchbox.api.ChatProcessor.ChatProcessingResult;
 import com.ohacd.matchbox.game.GameManager;
+import com.ohacd.matchbox.game.chat.ChatListener;
 import com.ohacd.matchbox.game.session.SessionManager;
+import com.ohacd.matchbox.game.utils.GamePhase;
 import com.ohacd.matchbox.utils.MockBukkitFactory;
 import com.ohacd.matchbox.utils.TestPluginFactory;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -19,6 +24,7 @@ import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 
 import java.util.List;
@@ -27,6 +33,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -109,6 +116,125 @@ class MatchboxCommandSpectateTest {
         verify(watcher).setCollidable(true);
         assertThat(games.isSpectating(watcher)).isFalse();
         assertThat(games.getSpectators().isGhost(watcher.getUniqueId())).isFalse();
+    }
+
+    @Test
+    void spectatorsShareOnlyTheirOwnSessionsChat() throws Exception {
+        var sameSessionWatcher = addWatcher("SameSessionWatcher", "Arena", arena);
+        var otherContestant = player("OtherContestant");
+        var otherArena = locationInLoadedWorld("other-arena");
+        registerChatRecipient(otherContestant);
+        startSession("Other", otherContestant, otherArena);
+        var otherWatcher = addWatcher("OtherWatcher", "Other", otherArena);
+        when(source.getSender()).thenReturn(watcher);
+        assertThat(dispatcher.execute("matchbox spectate Arena", source)).isEqualTo(1);
+        registerChatRecipient(contestant);
+
+        var listener = new ChatListener(games);
+        var spectatorChat = Component.text("spectator chat");
+        games.getChatPipelineManager().registerProcessor("Arena",
+            msg -> ChatProcessingResult.allow(msg.withFormattedMessage(spectatorChat)));
+        var event = chatEvent(watcher);
+        listener.onChat(event);
+
+        verify(event).setCancelled(true);
+        verify(watcher).sendMessage(spectatorChat);
+        verify(sameSessionWatcher).sendMessage(spectatorChat);
+        verify(contestant, never()).sendMessage(spectatorChat);
+        verify(otherWatcher, never()).sendMessage(spectatorChat);
+        verify(otherContestant, never()).sendMessage(spectatorChat);
+
+        var gameChat = Component.text("game chat");
+        games.getChatPipelineManager().clearProcessors("Arena");
+        games.getChatPipelineManager().registerProcessor("Arena",
+            msg -> ChatProcessingResult.allow(msg.withFormattedMessage(gameChat)));
+        var context = games.getContext("Arena");
+        context.getPhaseManager().setPhase(GamePhase.DISCUSSION);
+        listener.onChat(chatEvent(contestant));
+        verify(watcher).sendMessage(gameChat);
+        verify(sameSessionWatcher).sendMessage(gameChat);
+        verify(otherWatcher, never()).sendMessage(gameChat);
+
+        context.getGameState().removeAlivePlayer(contestant.getUniqueId());
+        listener.onChat(chatEvent(watcher));
+        verify(contestant, times(2)).sendMessage(gameChat);
+        listener.onChat(chatEvent(contestant));
+        verify(sameSessionWatcher, times(3)).sendMessage(gameChat);
+        verify(otherWatcher, never()).sendMessage(gameChat);
+
+        dispatcher.execute("matchbox leave", source);
+        var lobbyChat = chatEvent(watcher);
+        listener.onChat(lobbyChat);
+        verify(lobbyChat, never()).setCancelled(true);
+    }
+
+    @Test
+    void leavingDuringChatProcessingDoesNotFallBackToServerChat() throws Exception {
+        assertThat(dispatcher.execute("matchbox spectate Arena", source)).isEqualTo(1);
+        games.getChatPipelineManager().registerProcessor("Arena", message -> {
+            games.stopSpectating(watcher);
+            return ChatProcessingResult.allow(message);
+        });
+
+        var event = chatEvent(watcher);
+        new ChatListener(games).onChat(event);
+
+        assertThat(games.isSpectating(watcher)).isFalse();
+        verify(event).setCancelled(true);
+    }
+
+    @Test
+    void queuedChatDoesNotReachAWatcherWhoChangedSessions() throws Exception {
+        var otherContestant = player("OtherContestant");
+        var otherArena = locationInLoadedWorld("other-arena");
+        startSession("Other", otherContestant, otherArena);
+        var sender = addWatcher("Sender", "Arena", arena);
+        when(source.getSender()).thenReturn(watcher);
+        assertThat(dispatcher.execute("matchbox spectate Arena", source)).isEqualTo(1);
+        var message = Component.text("queued spectator chat");
+        games.getChatPipelineManager().registerProcessor("Arena",
+            chat -> ChatProcessingResult.allow(chat.withFormattedMessage(message)));
+        var event = chatEvent(sender);
+        var delivery = ArgumentCaptor.forClass(Runnable.class);
+        when(Bukkit.isPrimaryThread()).thenReturn(false);
+        new ChatListener(games).onChat(event);
+        verify(event).setCancelled(true);
+        verify(Bukkit.getScheduler()).runTask(eq(plugin), delivery.capture());
+
+        when(Bukkit.isPrimaryThread()).thenReturn(true);
+        assertThat(dispatcher.execute("matchbox leave", source)).isEqualTo(1);
+        when(watcher.teleport(otherArena)).thenReturn(true);
+        assertThat(dispatcher.execute("matchbox spectate Other", source)).isEqualTo(1);
+        delivery.getValue().run();
+
+        verify(sender).sendMessage(message);
+        verify(watcher, never()).sendMessage(message);
+    }
+
+    private Player addWatcher(String name, String sessionName, Location spawn) throws Exception {
+        var player = player(name);
+        registerChatRecipient(player);
+        when(player.getLocation()).thenReturn(home);
+        when(player.getGameMode()).thenReturn(GameMode.ADVENTURE);
+        when(player.teleport(spawn)).thenReturn(true);
+        when(player.teleport(home)).thenReturn(true);
+        when(source.getSender()).thenReturn(player);
+        assertThat(dispatcher.execute("matchbox spectate " + sessionName, source)).isEqualTo(1);
+        return player;
+    }
+
+    private static void registerChatRecipient(Player player) {
+        MockBukkitFactory.registerMockPlayer(player);
+        when(Bukkit.getServer().getPlayer(player.getUniqueId())).thenReturn(player);
+    }
+
+    private static AsyncChatEvent chatEvent(Player sender) {
+        var event = mock(AsyncChatEvent.class);
+        when(event.isAsynchronous()).thenReturn(true);
+        when(event.getPlayer()).thenReturn(sender);
+        when(event.originalMessage()).thenReturn(Component.text("hello"));
+        when(event.message()).thenReturn(Component.text("hello"));
+        return event;
     }
 
     @Test

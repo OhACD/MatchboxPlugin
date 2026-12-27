@@ -20,6 +20,8 @@ Teleport to a running session's arena spawn as a hidden spectator. You don't tak
 
 Spectators, including eliminated players, are in adventure mode with flight. Other players can't see them, and they can't take damage, interact with blocks or players, or pick up items. Right-click the compass in the last hotbar slot to teleport to a live player in the session.
 
+By default, spectators can read game chat from the session they watch. Their own messages go only to spectators in that same session, including eliminated players, not to living players or server chat.
+
 ### `/matchbox leave [session]`
 Leave your active game. To leave a waiting session, supply its name.
 Use `/mb leave` to stop spectating and return to your previous location and game mode. This also happens when the game ends or you disconnect.

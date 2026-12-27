@@ -162,7 +162,7 @@ public class ChatPipelineManager {
      * Gets or creates the default chat handler for a session.
      * This handler implements the core spectator isolation logic.
      *
-     * @param sessionName the session name
+     * @param context the active session context
      * @return the session chat handler
      */
     @NotNull
@@ -172,8 +172,10 @@ public class ChatPipelineManager {
             throw new IllegalArgumentException("Session name cannot be null or empty");
         }
 
-        return sessionHandlers.computeIfAbsent(sessionName, name ->
-            new SessionChatHandler(context, plugin));
+        return sessionHandlers.compute(sessionName, (name, handler) ->
+            handler != null && handler.isFor(context)
+                ? handler
+                : new SessionChatHandler(context, plugin, gameManager));
     }
 
     /**
@@ -236,9 +238,8 @@ public class ChatPipelineManager {
         // Apply default session handler
         SessionGameContext ctx = gameManager.getContext(sessionName);
         if (ctx == null) {
-            // Session ended mid-dispatch — let message through as global.
-            logChat(sessionName, currentMessage, "ALLOW", "session ended");
-            return ChatProcessor.ChatProcessingResult.allow(currentMessage.withChannel(com.ohacd.matchbox.api.ChatChannel.GLOBAL));
+            logChat(sessionName, currentMessage, "DENY", "session ended");
+            return ChatProcessor.ChatProcessingResult.deny(currentMessage);
         }
         SessionChatHandler handler = getOrCreateSessionHandler(ctx);
         ChatProcessor.ChatProcessingResult result = handler.process(currentMessage);
