@@ -119,6 +119,27 @@ class MatchboxCommandSpectateTest {
     }
 
     @Test
+    void formerParticipantCanSpectateAfterLeavingAReusedSessionBeforeItStarts() throws Exception {
+        startSession("Reused", watcher, arena);
+        games.endGame("Reused");
+
+        var replacement = sessions.createSession("Reused");
+        var replacementContestant = player("ReplacementContestant");
+        assertThat(replacement.addPlayer(watcher)).isTrue();
+        assertThat(replacement.addPlayer(replacementContestant)).isTrue();
+        assertThat(dispatcher.execute("matchbox leave Reused", source)).isEqualTo(1);
+        assertThat(replacement.getPlayerIds()).containsExactly(replacementContestant.getUniqueId());
+        replacement.setActive(true);
+        games.startRound(List.of(replacementContestant), List.of(arena), null, replacement.getName());
+
+        dispatcher.execute("matchbox leave", source);
+        assertThat(dispatcher.execute("matchbox spectate Reused", source)).isEqualTo(1);
+        verify(watcher, never()).sendMessage("§cFailed to remove you from the game. Please contact an admin.");
+        assertThat(games.getContextForPlayer(watcher.getUniqueId())).isNull();
+        assertThat(games.getContextForPlayer(contestant.getUniqueId())).isSameAs(games.getContext("Arena"));
+    }
+
+    @Test
     void spectatorsShareOnlyTheirOwnSessionsChat() throws Exception {
         var sameSessionWatcher = addWatcher("SameSessionWatcher", "Arena", arena);
         var otherContestant = player("OtherContestant");

@@ -4,7 +4,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ## [1.0.0] - Unreleased
 
-**Home Strech** — Development build.
+**Home Stretch** — Development build.
 
 ### Added
 
@@ -22,6 +22,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ### Fixed
 
+- **Reusing a session name could block former players from spectating** — ending a game now clears its player lookup before discarding the roster, so former players aren't mistaken for participants in a later game with the same name.
 - **Watcher chat leaked across sessions** — `/mb spectate` watchers now read their watched session's game chat and share spectator chat only with watchers and eliminated players in that session by default.
 - **Phase announcements leaked across sessions** — Swipe, Discussion, and Voting notices now go only to players in that phase. The server still announces new waiting rooms and now sends one notice with the session name and player count when a game begins.
 - **Disconnected players still counted in waiting sessions** — disconnecting now frees the player's slot and removes any waiting session they leave empty.

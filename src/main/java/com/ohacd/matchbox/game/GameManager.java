@@ -307,7 +307,7 @@ public class GameManager implements GameActionPort {
             discussionNameTags.stop(sessionName);
             // Remove all players belonging to this session from the reverse index.
             for (UUID uuid : context.getGameState().getAllParticipatingPlayerIds()) {
-                playerSessionIndex.remove(uuid);
+                playerSessionIndex.remove(uuid, sessionName);
             }
             // Cancel all timers for this session
             try {
@@ -2244,10 +2244,7 @@ public class GameManager implements GameActionPort {
             }
         }
 
-        // Clear game state and remove context (cleanupSession runs inside removeContext).
-        gameState.clearGameState();
-
-        // Clean up context
+        // Let removeContext use the roster to clear the reverse index before clearing game state.
         removeContext(sessionName);
 
         // Fully terminate session - remove it from SessionManager when game ends
