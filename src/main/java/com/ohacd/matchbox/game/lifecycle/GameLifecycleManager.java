@@ -121,6 +121,11 @@ public class GameLifecycleManager {
             context.getPhaseManager().reset();
             return;
         }
+
+        // Clear arrows stuck from before the game; StuckArrowListener blocks new ones
+        for (Player player : playerList) {
+            player.setArrowsInBody(0);
+        }
         
         plugin.getLogger().info("Game started successfully for session '" + sessionName + "' with " + playerList.size() + " players. Roles: " + 
             gameState.getAllParticipatingPlayerIds().stream()

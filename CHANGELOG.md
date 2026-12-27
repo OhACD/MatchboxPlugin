@@ -18,6 +18,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 - **Phase skipping can target a named session** — admins can use `/mb skip <session>` from anywhere, including the server console. `/mb skip` still skips the phase in the player's own game.
 - **Update checker only speaks up when there is an update** — players are no longer messaged on every join with "running the latest version" or "Could not fetch version info"; the join notice now appears only when a newer version is found on Modrinth. Failed checks are still logged to the console.
 - **Voting papers for larger sessions** — papers now fill the hotbar first, then the rows above it from left to right, up to 20 papers. The voting instructions tell players to open their inventory.
+- **Arrows no longer stick to players during games** — shot players no longer show arrows on their body, so other players can't tell who was hit. Arrows left over from before the game are cleared when it starts. The reveal arrow still works as before.
 
 ### Fixed
 

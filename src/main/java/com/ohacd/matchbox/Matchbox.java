@@ -27,6 +27,7 @@ import com.ohacd.matchbox.game.utils.listeners.PotBreakProtectionListener;
 import com.ohacd.matchbox.game.utils.listeners.PlayerJoinListener;
 import com.ohacd.matchbox.game.utils.listeners.PlayerQuitListener;
 import com.ohacd.matchbox.game.utils.listeners.SpectatorListener;
+import com.ohacd.matchbox.game.utils.listeners.StuckArrowListener;
 import com.ohacd.matchbox.game.utils.listeners.VoteItemListener;
 import com.ohacd.matchbox.game.utils.listeners.VotePaperListener;
 import com.ohacd.matchbox.game.nick.NickManager;
@@ -104,6 +105,7 @@ public final class Matchbox extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new DamageProtectionListener(gameManager), this);
         getServer().getPluginManager().registerEvents(new BlockInteractionProtectionListener(gameManager), this);
         getServer().getPluginManager().registerEvents(new PotBreakProtectionListener(gameManager), this);
+        getServer().getPluginManager().registerEvents(new StuckArrowListener(gameManager), this);
         getServer().getPluginManager().registerEvents(new SignModeListener(gameManager, signModeManager), this);
 
         // Register abilities through a single event router
