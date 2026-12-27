@@ -12,7 +12,9 @@ import com.ohacd.matchbox.game.utils.Managers.NameTagManager;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.util.UUID;
@@ -21,12 +23,17 @@ import java.util.UUID;
  * Handles player disconnections from waiting sessions and active games.
  *
  * <p>Policy (CHANGELOG 0.9.8): a disconnect is treated as a leave, not an
- * elimination. We fire {@link PlayerLeaveEvent} with {@code DISCONNECTED},
- * log it to the session flow logger, remove the player from the alive set,
- * and if the session has no remaining online participants we run the full
+ * elimination. We fire {@link PlayerLeaveEvent} with {@code DISCONNECTED} and
+ * log it to the session flow logger. The participant (living or eliminated) fully
+ * leaves the game (membership, roster, and votes are cleared) and their pre-game
+ * state is restored right away so it is saved with their player data. If the
+ * session has no remaining online participants we run the full
  * {@link GameActionPort#endGame(String)} so signs, chat-pipeline state, skins,
  * holograms, and timers are all cleaned up rather than just marking the
  * {@link GameSession} inactive.</p>
+ *
+ * <p>On join, any backup that could not be restored on disconnect is applied, and
+ * if their old session is still running the player rejoins it as a watcher.</p>
  */
 public class PlayerQuitListener implements Listener {
     private final GameActionPort gameManager;
@@ -35,6 +42,18 @@ public class PlayerQuitListener implements Listener {
     public PlayerQuitListener(GameActionPort gameManager, SessionManager sessionManager) {
         this.gameManager = gameManager;
         this.sessionManager = sessionManager;
+    }
+
+    // After SessionSpectators.onJoin, which would otherwise undo a fresh spectate.
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        try {
+            gameManager.handleReconnect(player);
+        } catch (Exception e) {
+            gameManager.getPlugin().getLogger().warning(
+                "Failed to restore reconnecting player " + player.getName() + ": " + e.getMessage());
+        }
     }
 
     @EventHandler
@@ -85,8 +104,11 @@ public class PlayerQuitListener implements Listener {
         if (gameState.hasPendingDeath(playerId)) {
             gameState.removePendingDeath(playerId);
         }
-        if (wasAlive) {
-            gameState.removeAlivePlayer(playerId);
+        try {
+            gameManager.handleParticipantDisconnect(sessionName, player);
+        } catch (Exception e) {
+            gameManager.getPlugin().getLogger().warning(
+                "Failed to remove disconnecting player " + player.getName() + " from " + sessionName + ": " + e.getMessage());
         }
 
         // Log + dispatch leave (not an elimination — quitting doesn't credit a kill).
@@ -105,6 +127,12 @@ public class PlayerQuitListener implements Listener {
         }
 
         if (!gameState.isGameActive()) {
+            try {
+                gameManager.endGame(sessionName);
+            } catch (Exception e) {
+                gameManager.getPlugin().getLogger().warning(
+                    "Failed to end empty session " + sessionName + " after quit: " + e.getMessage());
+            }
             return;
         }
 

@@ -1,6 +1,8 @@
 package com.ohacd.matchbox.game;
 
 import com.ohacd.matchbox.api.GameSessionLog;
+import com.ohacd.matchbox.api.MatchboxAPI;
+import com.ohacd.matchbox.api.events.PlayerLeaveEvent;
 import com.ohacd.matchbox.api.GameStatistics;
 import com.ohacd.matchbox.api.RoleAssignmentStrategy;
 import com.ohacd.matchbox.api.SessionAbilityHandler;
@@ -102,6 +104,8 @@ public class GameManager implements GameActionPort {
 
     // Player backups for restoration (shared, but keyed by player UUID)
     private final Map<UUID, PlayerBackup> playerBackups = new ConcurrentHashMap<>();
+    /** Sessions that players left by disconnecting; they rejoin them as watchers if still running. */
+    private final Map<UUID, String> reconnectSessions = new ConcurrentHashMap<>();
 
     public GameManager(Plugin plugin, HologramManager hologramManager, SessionManager sessionManager) {
         if (plugin == null) {
@@ -302,6 +306,7 @@ public class GameManager implements GameActionPort {
         roleAssignmentStrategies.remove(sessionName);
         sessionAbilityHandlers.remove(sessionName);
 
+        reconnectSessions.values().removeIf(sessionName::equals);
         SessionGameContext context = activeSessions.remove(sessionName);
         if (context != null) {
             discussionNameTags.stop(sessionName);
@@ -389,6 +394,7 @@ public class GameManager implements GameActionPort {
 
         // Clear all player backups
         playerBackups.clear();
+        reconnectSessions.clear();
 
         // Clear all tracked signs
         if (signModeManager != null) {
@@ -480,7 +486,7 @@ public class GameManager implements GameActionPort {
                 // Remove from previous session
                 if (existingContext != null) {
                     String oldSession = existingContext.getSessionName();
-                    removePlayerFromGame(player);
+                    removePlayerFromGame(player, PlayerLeaveEvent.LeaveReason.OTHER);
                     // Also end the old game if it's active
                     if (existingContext.getGameState().isGameActive()) {
                         plugin.getLogger().info("Ending previous game for player " + player.getName());
@@ -1981,10 +1987,19 @@ public class GameManager implements GameActionPort {
     }
 
     /**
-     * Removes a player from an active game and restores their state.
-     * This is called when a player uses /matchbox leave during an active game.
+     * Removes a player from an active game as a voluntary leave and restores their state.
+     * Applies to both living and eliminated participants.
      */
     public boolean removePlayerFromGame(Player player) {
+        return removePlayerFromGame(player, PlayerLeaveEvent.LeaveReason.VOLUNTARY);
+    }
+
+    /**
+     * Removes a player from an active game, restores their state, and fires one
+     * {@link PlayerLeaveEvent} with the given reason.
+     * Applies to both living and eliminated participants.
+     */
+    public boolean removePlayerFromGame(Player player, PlayerLeaveEvent.LeaveReason reason) {
         if (player == null || !player.isOnline()) {
             plugin.getLogger().warning("Cannot remove null or offline player from game");
             return false;
@@ -2026,24 +2041,7 @@ public class GameManager implements GameActionPort {
         skinManager.restoreOriginalSkin(player);
         hunterVisionAdapter.stopVision(playerId);
 
-        // Remove pending death if they had one
-        if (gameState.hasPendingDeath(playerId)) {
-            gameState.removePendingDeath(playerId);
-        }
-
-        // Remove from alive players
-        gameState.removeAlivePlayer(playerId);
-
-        // Also remove from session if they're in one
-        try {
-            GameSession session = sessionManager.getSession(sessionName);
-            if (session != null && session.hasPlayer(player)) {
-                session.removePlayer(player);
-                plugin.getLogger().info("Removed player " + player.getName() + " from session " + sessionName);
-            }
-        } catch (Exception e) {
-            plugin.getLogger().warning("Error removing player from session: " + e.getMessage());
-        }
+        detachParticipant(context, player);
 
         // Clear game items
         try {
@@ -2053,43 +2051,7 @@ public class GameManager implements GameActionPort {
             plugin.getLogger().warning("Error clearing game items for " + player.getName() + ": " + e.getMessage());
         }
 
-        // Restore from backup if available
-        PlayerBackup backup = playerBackups.get(playerId);
-        if (backup != null) {
-            try {
-                if (!backup.restore(player)) {
-                    plugin.getLogger().warning("Failed to restore backup for " + player.getName());
-                    // Fallback: reset to survival mode and clear inventory
-                    try {
-                        player.setGameMode(GameMode.SURVIVAL);
-                        player.getInventory().clear();
-                    } catch (Exception e) {
-                        plugin.getLogger().warning("Failed to reset game mode/inventory for " + player.getName() + ": " + e.getMessage());
-                    }
-                }
-            } catch (Exception e) {
-                plugin.getLogger().severe("Error restoring backup for " + player.getName() + ": " + e.getMessage());
-                e.printStackTrace();
-                // Fallback: reset to survival mode and clear inventory
-                try {
-                    player.setGameMode(GameMode.SURVIVAL);
-                    player.getInventory().clear();
-                } catch (Exception ex) {
-                    plugin.getLogger().warning("Failed to reset game mode/inventory for " + player.getName() + ": " + ex.getMessage());
-                }
-            }
-        } else {
-            // Fallback: reset to survival mode and clear inventory
-            try {
-                player.setGameMode(GameMode.SURVIVAL);
-                player.getInventory().clear();
-            } catch (Exception e) {
-                plugin.getLogger().warning("Failed to reset game mode/inventory for " + player.getName() + ": " + e.getMessage());
-            }
-        }
-
-        // Remove from backups
-        playerBackups.remove(playerId);
+        restoreBackupOrReset(player);
 
         // Send feedback
         try {
@@ -2098,26 +2060,149 @@ public class GameManager implements GameActionPort {
             plugin.getLogger().warning("Failed to send removal message to " + player.getName() + ": " + e.getMessage());
         }
 
-        // Check for win condition after player leaves
-        if (gameState.isGameActive()) {
-            checkForWin(sessionName);
+        fireLeaveEvent(sessionName, player, reason);
+        finishDeparture(sessionName);
+        return true;
+    }
 
-            // Also check if session should be ended (no players left)
+    /**
+     * Removes a disconnecting participant (living or eliminated) from the game and
+     * restores their pre-game state immediately, so it is saved with their player
+     * data even if the server restarts before they return. If the restore fails,
+     * the backup is kept and retried when they reconnect.
+     *
+     * @return true if the player was a participant of the session and was removed
+     */
+    @Override
+    public boolean handleParticipantDisconnect(String sessionName, Player player) {
+        SessionGameContext context = getContext(sessionName);
+        if (context == null || player == null
+                || !context.getGameState().getAllParticipatingPlayerIds().contains(player.getUniqueId())) {
+            return false;
+        }
+        UUID playerId = player.getUniqueId();
+        detachParticipant(context, player);
+        reconnectSessions.put(playerId, sessionName);
+        spectators.clearGhost(player);
+        try {
+            inventoryManager.clearGameItems(player);
+            inventoryManager.clearVotingPapers(player);
+        } catch (Exception e) {
+            plugin.getLogger().warning("Error clearing game items for " + player.getName() + ": " + e.getMessage());
+        }
+        PlayerBackup backup = playerBackups.get(playerId);
+        boolean restored;
+        try {
+            restored = backup != null && backup.restore(player);
+        } catch (Exception e) {
+            restored = false;
+        }
+        if (restored) {
+            playerBackups.remove(playerId);
+        } else if (backup != null) {
+            plugin.getLogger().warning("Could not restore " + player.getName() + " on disconnect; will retry when they reconnect.");
+        } else {
+            restoreBackupOrReset(player);
+        }
+        sessionFlowLogger.record(sessionName, "PLAYER", "Player disconnected and left game: " + player.getName(),
+            playerId, null, Collections.emptyMap());
+        return true;
+    }
+
+    /**
+     * Handles a reconnecting player who left a game by disconnecting or whose game
+     * ended while they were offline: applies any backup that could not be restored
+     * earlier, then returns them to their old session as a watcher if it is still running.
+     *
+     * @return true if the player's state was restored or they rejoined as a watcher
+     */
+    @Override
+    public boolean handleReconnect(Player player) {
+        if (player == null || getContextForPlayer(player.getUniqueId()) != null) {
+            return false;
+        }
+        UUID playerId = player.getUniqueId();
+        String sessionName = reconnectSessions.remove(playerId);
+        boolean restored = false;
+        if (playerBackups.containsKey(playerId)) {
+            spectators.clearGhost(player);
             try {
-                GameSession session = sessionManager.getSession(sessionName);
-                if (session != null) {
-                    // Check if session has no players left
-                    if (session.getPlayerCount() == 0) {
-                        session.setActive(false);
-                        plugin.getLogger().info("Session '" + sessionName + "' ended - no players left after player removal");
-                    }
+                inventoryManager.clearGameItems(player);
+                inventoryManager.clearVotingPapers(player);
+            } catch (Exception e) {
+                plugin.getLogger().warning("Error clearing game items for " + player.getName() + ": " + e.getMessage());
+            }
+            restoreBackupOrReset(player);
+            restored = true;
+        }
+        SessionGameContext previous = sessionName == null ? null : getContext(sessionName);
+        if (previous != null && isSpectatable(previous) && spectate(player, sessionName)) {
+            return true;
+        }
+        if (restored) {
+            player.sendMessage("§aYou left your Matchbox game while offline and were returned to normal state.");
+        }
+        return restored;
+    }
+
+    private void detachParticipant(SessionGameContext context, Player player) {
+        UUID playerId = player.getUniqueId();
+        String sessionName = context.getSessionName();
+        context.getGameState().removeParticipant(playerId);
+        playerSessionIndex.remove(playerId, sessionName);
+        context.getVoteManager().removeVotesInvolving(playerId);
+        try {
+            GameSession session = sessionManager.getSession(sessionName);
+            if (session != null && session.removePlayer(player)) {
+                plugin.getLogger().info("Removed player " + player.getName() + " from session " + sessionName);
+            }
+        } catch (Exception e) {
+            plugin.getLogger().warning("Error removing player from session: " + e.getMessage());
+        }
+    }
+
+    private void finishDeparture(String sessionName) {
+        SessionGameContext context = getContext(sessionName);
+        if (context == null) {
+            return;
+        }
+        if (!context.getGameState().isGameActive()) {
+            endGame(sessionName);
+        } else {
+            checkForWin(sessionName);
+        }
+    }
+
+    private void fireLeaveEvent(String sessionName, Player player, PlayerLeaveEvent.LeaveReason reason) {
+        try {
+            MatchboxAPI.fireEvent(new PlayerLeaveEvent(sessionName, player, reason));
+        } catch (Exception e) {
+            plugin.getLogger().warning("Failed to fire PlayerLeaveEvent for " + player.getName() + ": " + e.getMessage());
+        }
+    }
+
+    /** Applies and discards the player's backup, falling back to survival with a cleared inventory. */
+    private void restoreBackupOrReset(Player player) {
+        PlayerBackup backup = playerBackups.remove(player.getUniqueId());
+        boolean restored = false;
+        if (backup != null) {
+            try {
+                restored = backup.restore(player);
+                if (!restored) {
+                    plugin.getLogger().warning("Failed to restore backup for " + player.getName());
                 }
             } catch (Exception e) {
-                plugin.getLogger().warning("Error checking session status after player removal: " + e.getMessage());
+                plugin.getLogger().severe("Error restoring backup for " + player.getName() + ": " + e.getMessage());
             }
         }
-
-        return true;
+        if (!restored) {
+            try {
+                player.setGameMode(GameMode.SURVIVAL);
+                player.getInventory().clear();
+            } catch (Exception e) {
+                plugin.getLogger().warning("Failed to reset game mode/inventory for " + player.getName() + ": " + e.getMessage());
+            }
+        }
     }
 
     /**

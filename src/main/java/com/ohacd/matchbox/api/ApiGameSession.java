@@ -1,6 +1,7 @@
 package com.ohacd.matchbox.api;
 
 import com.ohacd.matchbox.Matchbox;
+import com.ohacd.matchbox.api.events.PlayerLeaveEvent;
 import com.ohacd.matchbox.game.GameManager;
 import com.ohacd.matchbox.game.SessionGameContext;
 import com.ohacd.matchbox.game.session.GameSession;
@@ -263,10 +264,13 @@ public class ApiGameSession {
     }
     
     /**
-     * Removes a player from this session.
+     * Removes a player from this session. Players in this session's running game
+     * are removed and restored, firing {@code PlayerLeaveEvent} with {@code KICKED};
+     * players in a waiting session are removed from its roster. Players in other
+     * sessions are not affected.
      * 
      * @param player the player to remove
-     * @return true if the player was removed successfully
+     * @return true if the player was in this session and was removed
      */
     public boolean removePlayer(@Nullable Player player) {
         MatchboxAPI.requirePrimaryThread();
@@ -285,8 +289,12 @@ public class ApiGameSession {
         }
         
         try {
-            gameManager.removePlayerFromGame(player);
-            return true;
+            SessionGameContext context = gameManager.getContextForPlayer(player.getUniqueId());
+            if (context != null) {
+                return context.getSessionName().equals(session.getName())
+                    && gameManager.removePlayerFromGame(player, PlayerLeaveEvent.LeaveReason.KICKED);
+            }
+            return session.removePlayer(player);
         } catch (Exception e) {
             plugin.getLogger().warning("Failed to remove player " + player.getName() + 
                                    " from session '" + getName() + "': " + e.getMessage());

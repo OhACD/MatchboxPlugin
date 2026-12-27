@@ -3,10 +3,15 @@ package com.ohacd.matchbox.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.ohacd.matchbox.api.ChatProcessor.ChatProcessingResult;
+import com.ohacd.matchbox.api.MatchboxAPI;
+import com.ohacd.matchbox.api.MatchboxEventListener;
+import com.ohacd.matchbox.api.events.PlayerLeaveEvent;
 import com.ohacd.matchbox.game.GameManager;
 import com.ohacd.matchbox.game.chat.ChatListener;
 import com.ohacd.matchbox.game.session.SessionManager;
 import com.ohacd.matchbox.game.utils.GamePhase;
+import com.ohacd.matchbox.game.utils.listeners.PlayerQuitListener;
+import com.ohacd.matchbox.game.win.WinConditionChecker;
 import com.ohacd.matchbox.utils.MockBukkitFactory;
 import com.ohacd.matchbox.utils.TestPluginFactory;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -30,6 +35,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
 import org.mockito.MockedConstruction;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -38,6 +44,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -120,6 +128,196 @@ class MatchboxCommandSpectateTest {
         verify(watcher).setCollidable(true);
         assertThat(games.isSpectating(watcher)).isFalse();
         assertThat(games.getSpectators().isGhost(watcher.getUniqueId())).isFalse();
+    }
+
+    @Test
+    void eliminatedPlayerCanLeaveOnceAndReturnAsAWatcher() throws Exception {
+        var remaining = player("Remaining");
+        registerChatRecipient(remaining);
+        startSession("Rewatch", List.of(remaining, watcher), arena);
+        var session = sessions.getSession("Rewatch");
+        var context = games.getContext("Rewatch");
+        context.setWinCheckDeferred(true);
+        games.eliminatePlayer("Rewatch", watcher);
+        assertThat(games.getSpectators().isGhost(watcher.getUniqueId())).isTrue();
+        assertThat(games.isSpectating(watcher)).isFalse();
+
+        assertThat(dispatcher.execute("matchbox leave", source)).isEqualTo(1);
+        assertThat(dispatcher.execute("matchbox leave", source)).isEqualTo(1);
+        assertThat(dispatcher.execute("matchbox spectate Rewatch", source)).isEqualTo(1);
+
+        verify(watcher).sendMessage("§aYou have been removed from the game and returned to normal state.");
+        verify(watcher, never()).sendMessage("§aYou have been removed from the active game.");
+        assertThat(games.getContextForPlayer(watcher.getUniqueId())).isNull();
+        assertThat(games.getWatchedSessionName(watcher.getUniqueId())).isEqualTo("Rewatch");
+        assertThat(session.getPlayerIds()).containsExactly(remaining.getUniqueId());
+        assertThat(context.getGameState().getAllParticipatingPlayerIds()).containsExactly(remaining.getUniqueId());
+        assertThat(context.getGameState().validateState()).isTrue();
+
+        assertThat(dispatcher.execute("matchbox leave", source)).isEqualTo(1);
+        clearInvocations(watcher.getInventory());
+        games.endGame("Rewatch");
+        verify(watcher.getInventory(), never()).clear();
+        assertThat(watcher.getGameMode()).isEqualTo(GameMode.CREATIVE);
+    }
+
+    @Test
+    void leavingDuringVotingDiscardsOnlyVotesInvolvingTheDepartingPlayer() throws Exception {
+        var first = player("First");
+        var second = player("Second");
+        var third = player("Third");
+        startSession("Voting", List.of(watcher, first, second, third), arena);
+        var context = games.getContext("Voting");
+        context.getPhaseManager().setPhase(GamePhase.VOTING);
+        context.setWinCheckDeferred(true);
+        var votes = context.getVoteManager();
+        votes.registerVote(watcher.getUniqueId(), first.getUniqueId());
+        votes.registerVote(second.getUniqueId(), watcher.getUniqueId());
+        votes.registerVote(third.getUniqueId(), first.getUniqueId());
+
+        assertThat(dispatcher.execute("matchbox leave", source)).isEqualTo(1);
+
+        assertThat(votes.getVoters()).containsExactly(third.getUniqueId());
+        assertThat(votes.getMostVotedPlayer()).isEqualTo(first.getUniqueId());
+        assertThat(votes.getMaxVoteCount()).isEqualTo(1);
+    }
+
+    @Test
+    void sparkLeavingStillResolvesAnInnocentsWin() throws Exception {
+        var other = player("Other");
+        registerChatRecipient(other);
+        startSession("SparkLeaves", List.of(watcher, other), arena);
+        var context = games.getContext("SparkLeaves");
+        var spark = context.getGameState().getSparkUUID().equals(watcher.getUniqueId()) ? watcher : other;
+        when(source.getSender()).thenReturn(spark);
+        context.setWinCheckDeferred(true);
+
+        assertThat(dispatcher.execute("matchbox leave", source)).isEqualTo(1);
+
+        assertThat(context.getWinConditionChecker().checkWinConditions().getWinner())
+                .isEqualTo(WinConditionChecker.Winner.INNOCENTS);
+        context.setWinCheckDeferred(false);
+        assertThat(games.checkForWin("SparkLeaves")).isTrue();
+        assertThat(sessions.getSession("SparkLeaves")).isNull();
+    }
+
+    @Test
+    void lastParticipantLeavingEndsTheGameEvenWhenWinChecksAreDeferred() throws Exception {
+        startSession("Solo", watcher, arena);
+        games.getContext("Solo").setWinCheckDeferred(true);
+
+        assertThat(dispatcher.execute("matchbox leave", source)).isEqualTo(1);
+
+        assertThat(games.getContext("Solo")).isNull();
+        assertThat(sessions.getSession("Solo")).isNull();
+        assertThat(games.getContextForPlayer(contestant.getUniqueId())).isSameAs(games.getContext("Arena"));
+    }
+
+    @Test
+    void leavingAGameFiresOneVoluntaryLeaveEvent() throws Exception {
+        startSession("Events", List.of(watcher, player("First"), player("Second")), arena);
+        games.getContext("Events").setWinCheckDeferred(true);
+        List<PlayerLeaveEvent> events = new ArrayList<>();
+        MatchboxEventListener listener = new MatchboxEventListener() {
+            @Override
+            public void onPlayerLeave(PlayerLeaveEvent event) {
+                events.add(event);
+            }
+        };
+        MatchboxAPI.addEventListener(listener);
+        try {
+            assertThat(dispatcher.execute("matchbox leave", source)).isEqualTo(1);
+        } finally {
+            MatchboxAPI.removeEventListener(listener);
+        }
+
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.getSessionName()).isEqualTo("Events");
+            assertThat(event.getPlayer()).isSameAs(watcher);
+            assertThat(event.getReason()).isEqualTo(PlayerLeaveEvent.LeaveReason.VOLUNTARY);
+        });
+    }
+
+    @Test
+    void aliveDisconnectRestoresImmediatelyAndRejoinsAsAWatcher() throws Exception {
+        var first = player("First");
+        var second = player("Second");
+        markOnline(first);
+        markOnline(second);
+        startSession("Drop", List.of(watcher, first, second), arena);
+        var session = sessions.getSession("Drop");
+        var context = games.getContext("Drop");
+        context.getPhaseManager().setPhase(GamePhase.VOTING);
+        context.setWinCheckDeferred(true);
+        var votes = context.getVoteManager();
+        votes.registerVote(watcher.getUniqueId(), first.getUniqueId());
+        votes.registerVote(first.getUniqueId(), watcher.getUniqueId());
+        var listener = new PlayerQuitListener(games, sessions);
+
+        listener.onPlayerQuit(quit(watcher));
+
+        assertThat(games.getContextForPlayer(watcher.getUniqueId())).isNull();
+        assertThat(context.getGameState().getAllParticipatingPlayerIds())
+                .containsExactlyInAnyOrder(first.getUniqueId(), second.getUniqueId());
+        assertThat(session.getPlayerIds()).containsExactlyInAnyOrder(first.getUniqueId(), second.getUniqueId());
+        assertThat(votes.getVoters()).isEmpty();
+        verify(watcher).teleport(home);
+        assertThat(watcher.getGameMode()).isEqualTo(GameMode.CREATIVE);
+
+        listener.onPlayerJoin(join(watcher));
+        listener.onPlayerJoin(join(watcher));
+
+        assertThat(games.isSpectating(watcher)).isTrue();
+        assertThat(games.getContextForPlayer(watcher.getUniqueId())).isNull();
+        verify(watcher, times(1)).sendMessage(startsWith("§aYou are now spectating 'Drop'"));
+        verify(watcher, never()).sendMessage("§aYou left your Matchbox game while offline and were returned to normal state.");
+    }
+
+    @Test
+    void eliminatedDisconnectRestoresImmediatelyAndRejoinsAsAWatcher() throws Exception {
+        var first = player("First");
+        var second = player("Second");
+        markOnline(first);
+        markOnline(second);
+        startSession("Ghosts", List.of(watcher, first, second), arena);
+        games.getContext("Ghosts").setWinCheckDeferred(true);
+        games.eliminatePlayer("Ghosts", watcher);
+        var listener = new PlayerQuitListener(games, sessions);
+
+        listener.onPlayerQuit(quit(watcher));
+
+        assertThat(games.getContextForPlayer(watcher.getUniqueId())).isNull();
+        assertThat(games.getSpectators().isGhost(watcher.getUniqueId())).isFalse();
+        verify(watcher).teleport(home);
+
+        listener.onPlayerJoin(join(watcher));
+
+        assertThat(games.isSpectating(watcher)).isTrue();
+    }
+
+    @Test
+    void failedDisconnectRestoreIsRetriedOnReconnectAfterTheGameEnds() throws Exception {
+        var first = player("First");
+        var second = player("Second");
+        markOnline(first);
+        markOnline(second);
+        startSession("Retry", List.of(watcher, first, second), arena);
+        games.getContext("Retry").setWinCheckDeferred(true);
+        var listener = new PlayerQuitListener(games, sessions);
+
+        when(watcher.isOnline()).thenReturn(false);
+        listener.onPlayerQuit(quit(watcher));
+        verify(watcher, never()).teleport(home);
+        games.endGame("Retry");
+        when(watcher.isOnline()).thenReturn(true);
+
+        listener.onPlayerJoin(join(watcher));
+        listener.onPlayerJoin(join(watcher));
+
+        verify(watcher).teleport(home);
+        assertThat(watcher.getGameMode()).isEqualTo(GameMode.CREATIVE);
+        assertThat(games.isSpectating(watcher)).isFalse();
+        verify(watcher, times(1)).sendMessage("§aYou left your Matchbox game while offline and were returned to normal state.");
     }
 
     @Test
@@ -346,10 +544,31 @@ class MatchboxCommandSpectateTest {
     }
 
     private void startSession(String name, Player player, Location spawn) {
+        startSession(name, List.of(player), spawn);
+    }
+
+    private void markOnline(Player player) {
+        registerChatRecipient(player);
+        when(plugin.getServer().getPlayer(player.getUniqueId())).thenReturn(player);
+    }
+
+    private static PlayerQuitEvent quit(Player player) {
+        var event = mock(PlayerQuitEvent.class);
+        when(event.getPlayer()).thenReturn(player);
+        return event;
+    }
+
+    private static PlayerJoinEvent join(Player player) {
+        var event = mock(PlayerJoinEvent.class);
+        when(event.getPlayer()).thenReturn(player);
+        return event;
+    }
+
+    private void startSession(String name, List<Player> players, Location spawn) {
         var running = sessions.createSession(name);
-        running.addPlayer(player);
+        players.forEach(running::addPlayer);
         running.setActive(true);
-        games.startRound(List.of(player), List.of(spawn), null, name);
+        games.startRound(players, List.of(spawn), null, name);
     }
 
     private static Location locationInLoadedWorld(String worldName) {

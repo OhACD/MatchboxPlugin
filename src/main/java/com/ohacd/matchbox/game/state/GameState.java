@@ -135,6 +135,15 @@ public class GameState {
     }
 
     /**
+     * Removes a departing player from the game, unlike elimination.
+     * Keeps their assigned role so win checks can still identify a departed Spark.
+     */
+    public void removeParticipant(UUID playerId) {
+        removeAlivePlayer(playerId);
+        allParticipatingPlayers.remove(playerId);
+    }
+
+    /**
      * Checks if a player is alive.
      */
     public boolean isAlive(UUID playerId) {
@@ -433,22 +442,8 @@ public class GameState {
             }
         }
 
-        // All players with roles must be in participating players
-        for (UUID playerWithRole : roles.keySet()) {
-            if (playerWithRole == null) {
-                return false; // Null UUIDs indicate corruption
-            }
-            if (!allParticipatingPlayers.contains(playerWithRole)) {
-                return false;
-            }
-        }
-
-        // If there are participating players, there must be at least one role assigned
-        if (!allParticipatingPlayers.isEmpty() && roles.isEmpty()) {
-            return false;
-        }
-
-        return true;
+        // Assigned roles can outlive membership for win resolution.
+        return roles.keySet().containsAll(allParticipatingPlayers);
     }
 
     /**

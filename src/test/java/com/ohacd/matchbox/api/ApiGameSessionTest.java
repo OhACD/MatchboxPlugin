@@ -254,6 +254,22 @@ public class ApiGameSessionTest {
     }
 
     @Test
+    @DisplayName("Removing a player only affects this session and reports no-ops")
+    void removePlayerOnlyAffectsThisSession() {
+        Player member = testPlayers.get(0);
+        Player outsider = MockBukkitFactory.createMockPlayer(UUID.randomUUID(), "outsider");
+        GameSession other = TestPluginFactory.getMockPlugin().getSessionManager().createSession("other-" + UUID.randomUUID());
+        other.addPlayer(outsider);
+
+        assertThat(apiSession.removePlayer(outsider)).isFalse();
+        assertThat(other.hasPlayer(outsider)).isTrue();
+
+        assertThat(apiSession.removePlayer(member)).isTrue();
+        assertThat(apiSession.getPlayers()).doesNotContain(member);
+        assertThat(apiSession.removePlayer(member)).isFalse();
+    }
+
+    @Test
     @DisplayName("Should check if player is alive when no game active")
     void shouldCheckIfPlayerIsAliveWhenNoGameActive() {
         // Arrange

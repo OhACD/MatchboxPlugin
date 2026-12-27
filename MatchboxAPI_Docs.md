@@ -24,7 +24,7 @@ Start with the [integration quick start](docs/API.md). For method signatures, nu
 
 ### Events
 
-Register and remove `MatchboxEventListener` instances with `MatchboxAPI.addEventListener(...)` and `removeEventListener(...)`. Event classes are available in `com.ohacd.matchbox.api.events`, but not all types are emitted by gameplay. The current gameplay call site emits `PlayerLeaveEvent` on disconnect; do not rely on start, end, elimination, or other event classes as lifecycle callbacks.
+Register and remove `MatchboxEventListener` instances with `MatchboxAPI.addEventListener(...)` and `removeEventListener(...)`. Event classes are available in `com.ohacd.matchbox.api.events`, but not all types are emitted by gameplay. Gameplay currently emits only `PlayerLeaveEvent`, once per departure: `VOLUNTARY` for `/mb leave`, `DISCONNECTED` for disconnects, `KICKED` for `ApiGameSession.removePlayer`, and `OTHER` when a player is moved out of an older game. `ApiGameSession.removePlayer` returns `false` if the player is not in that session; do not rely on start, end, elimination, or other event classes as lifecycle callbacks.
 
 ### Chat processors (experimental)
 

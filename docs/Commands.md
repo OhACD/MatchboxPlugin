@@ -23,8 +23,9 @@ Spectators, including eliminated players, are in adventure mode with flight. Oth
 By default, spectators can read game chat from the session they watch. Their own messages have a gray `[Spectator]` prefix and go only to spectators in that same session, including eliminated players, not to living players or server chat.
 
 ### `/matchbox leave [session]`
-Leave your active game. To leave a waiting session, supply its name.
+Leave your active game, even if you've been eliminated. If the game is still running, you can then use `/mb spectate <session>` to return as a watcher. To leave a waiting session, supply its name.
 Use `/mb leave` to stop spectating and return to your previous location and game mode. This also happens when the game ends or you disconnect.
+Disconnecting removes you from the game and restores your inventory, location, and game mode right away. If the game is still running when you reconnect, you rejoin it as a watcher; use `/mb leave` to return.
 Disconnecting also removes you from any waiting sessions you joined. Waiting sessions are removed when their last player leaves.
 
 ### `/matchbox list`

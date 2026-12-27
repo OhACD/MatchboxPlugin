@@ -19,10 +19,15 @@ All notable changes to the Matchbox plugin will be documented in this file.
 - **Phase skipping can target a named session** — admins can use `/mb skip <session>` from anywhere, including the server console. `/mb skip` still skips the phase in the player's own game.
 - **Update checker only speaks up when there is an update** — players are no longer messaged on every join with "running the latest version" or "Could not fetch version info"; the join notice now appears only when a newer version is found on Modrinth. Failed checks are still logged to the console.
 - **Voting papers for larger sessions** — papers now fill the hotbar first, then the rows above it from left to right, up to 20 papers. The voting instructions tell players to open their inventory.
+- **Disconnecting now leaves the game and restores you right away** — a player who disconnects, alive or eliminated, is removed from the game, its roster, and the vote tally instead of staying half in the game. Their pre-game inventory, location, and game mode are restored as they disconnect, so a server restart before they return can't lose them. If the game is still running when they reconnect, they rejoin it as a watcher; `/mb leave` returns them.
+- **API: `PlayerLeaveEvent` covers every leave** — `/mb leave` now fires it with `VOLUNTARY`, `ApiGameSession.removePlayer` with `KICKED`, and moving a player out of an older game when a new one starts with `OTHER`. Disconnects still use `DISCONNECTED`.
 - **Arrows no longer stick to players during games** — shot players no longer show arrows on their body, so other players can't tell who was hit. Arrows left over from before the game are cleared when it starts. The reveal arrow still works as before.
 
 ### Fixed
 
+- **Leaving a game now clears membership and sends one confirmation** — living and eliminated players can leave and then spectate the same game if it is still running. Votes cast by or for departing players no longer count, and the session is fully cleaned up when the last participant leaves.
+- **Players offline when their game ended were never restored** — if their state can't be restored as they disconnect, it is now applied when they reconnect.
+- **`ApiGameSession.removePlayer` could remove players from other sessions** — it now only removes players from that session (its running game or waiting roster) and returns `false` when nothing was removed.
 - **Reusing a session name could block former players from spectating** — ending a game now clears its player lookup before discarding the roster, so former players aren't mistaken for participants in a later game with the same name.
 - **Watcher chat leaked across sessions** — `/mb spectate` watchers now read their watched session's game chat and share spectator chat only with watchers and eliminated players in that session by default.
 - **Phase announcements leaked across sessions** — Swipe, Discussion, and Voting notices now go only to players in that phase. The server still announces new waiting rooms and now sends one notice with the session name and player count when a game begins.

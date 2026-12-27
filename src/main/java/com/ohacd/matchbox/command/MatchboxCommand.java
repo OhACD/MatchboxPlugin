@@ -981,20 +981,7 @@ public class MatchboxCommand {
         // Check if player is in an active game
         SessionGameContext context = gameManager.getContextForPlayer(player.getUniqueId());
         if (context != null && context.getGameState().isGameActive()) {
-            // Player is in an active game - remove them from the game
-            boolean removed = gameManager.removePlayerFromGame(player);
-            if (removed) {
-                sender.sendMessage("§aYou have been removed from the active game.");
-                
-                // Also remove from session if they're in one
-                String activeSession = context.getSessionName();
-                if (activeSession != null) {
-                    GameSession session = sessionManager.getSession(activeSession);
-                    if (session != null && session.hasPlayer(player)) {
-                        session.removePlayer(player);
-                    }
-                }
-            } else {
+            if (!gameManager.removePlayerFromGame(player)) {
                 sender.sendMessage("§cFailed to remove you from the game. Please contact an admin.");
             }
             return true;

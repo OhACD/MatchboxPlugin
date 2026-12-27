@@ -136,7 +136,7 @@ public class VoteManager {
     }
 
     /**
-     * Discards votes cast by or for a player who is eliminated during voting.
+     * Discards votes cast by or for a player who is eliminated or leaves during voting.
      */
     public void removeVotesInvolving(UUID playerId) {
         Iterator<Map.Entry<UUID, UUID>> iterator = votes.entrySet().iterator();

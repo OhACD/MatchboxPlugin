@@ -49,6 +49,8 @@ public interface GameActionPort extends GameSessionQuery {
     boolean checkForWin(String sessionName);
     void endGame(String sessionName);
     Set<String> getActiveSessionNames();
+    boolean handleParticipantDisconnect(String sessionName, Player player);
+    boolean handleReconnect(Player player);
 
     // ── Logging ──────────────────────────────────────────────────────────────
     void logSessionEvent(String sessionName, String category, String message);
