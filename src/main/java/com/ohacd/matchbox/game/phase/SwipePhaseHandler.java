@@ -57,7 +57,8 @@ public class SwipePhaseHandler {
         this.currentPlayerIds.put(sessionName, alivePlayerIds);
 
         plugin.getLogger().info("Starting swipe phase for " + alivePlayerIds.size() + " players (" + seconds + "s)");
-        messageUtils.sendPlainMessage("§6Swipe phase started! You have " + seconds + " seconds to swipe.");
+        messageUtils.sendMessage(getAlivePlayerObjects(alivePlayerIds),
+                "§6Swipe phase started! You have " + seconds + " seconds to swipe.");
 
         AtomicInteger remaining = new AtomicInteger(seconds);
         final String sessionKey = sessionName;

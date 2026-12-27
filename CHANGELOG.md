@@ -16,6 +16,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ### Fixed
 
+- **Phase announcements leaked across sessions** — Swipe, Discussion, and Voting notices now go only to players in that phase. The server still announces new waiting rooms and now sends one notice with the session name and player count when a game begins.
 - **Disconnected players still counted in waiting sessions** — disconnecting now frees the player's slot and removes any waiting session they leave empty.
 - **Joining ignored the configured player limit** — `/mb join` now uses the same `session.max-players` as `/mb begin` and shows the effective limit when a session is full.
 - **Update checker nagged newer builds to "update" to older ones** — versions are now compared numerically, so a server running a version newer than the latest Modrinth upload (e.g. right after a GitHub release) no longer tells players that the older version is "newer". Failed update checks now log a single warning instead of throwing a stack trace on every join.

@@ -1,6 +1,7 @@
 package com.ohacd.matchbox.game.utils;
 
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -66,14 +67,18 @@ public class MessageUtils {
      * Broadcasts a message to all players on the server.
      */
     public void broadcast(String message) {
-        plugin.getServer().broadcastMessage(message);
+        plugin.getServer().broadcast(LegacyComponentSerializer.legacySection().deserialize(message));
     }
 
     /**
-     * Sends a plain message to all players on the server.
+     * Sends a chat message to the supplied online players.
      */
-    public void sendPlainMessage(String message) {
-        plugin.getServer().sendPlainMessage(message);
+    public void sendMessage(Collection<Player> players, String message) {
+        for (Player player : players) {
+            if (player.isOnline()) {
+                player.sendMessage(message);
+            }
+        }
     }
 
     /**

@@ -83,10 +83,9 @@ public class DiscussionPhaseHandler {
         this.currentPlayerIds.put(sessionName, alivePlayerIds);
 
         plugin.getLogger().info("Starting discussion phase for " + alivePlayerIds.size() + " players (" + seconds + "s)");
-        messageUtils.sendPlainMessage("§aDiscussion phase started! You have " + seconds + " seconds to discuss.");
 
-        // Show title to all alive players at the start
         Collection<Player> alivePlayers = getAlivePlayerObjects(alivePlayerIds);
+        messageUtils.sendMessage(alivePlayers, "§aDiscussion phase started! You have " + seconds + " seconds to discuss.");
         messageUtils.sendTitle(
                 alivePlayers,
                 "§e§lDISCUSSION",

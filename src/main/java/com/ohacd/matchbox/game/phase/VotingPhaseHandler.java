@@ -68,10 +68,10 @@ public class VotingPhaseHandler {
         this.alivePlayerCountMap.put(sessionName, alivePlayerCount);
 
         plugin.getLogger().info("Starting voting phase for " + alivePlayerIds.size() + " players (" + seconds + "s)");
-        messageUtils.sendPlainMessage("§c§lVOTING PHASE! Vote for who you think is the Spark!");
 
         // Show title and instructions to all alive players at the start
         Collection<Player> alivePlayers = getAlivePlayerObjects(alivePlayerIds);
+        messageUtils.sendMessage(alivePlayers, "§c§lVOTING PHASE! Vote for who you think is the Spark!");
         
         String subtitle = "§7Vote or abstain!";
         if (requiredVotes > 0 && alivePlayerCount > 0) {

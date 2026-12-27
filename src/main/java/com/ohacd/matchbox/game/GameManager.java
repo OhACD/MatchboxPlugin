@@ -510,6 +510,12 @@ public class GameManager implements GameActionPort {
 
         // Start first round (teleport players and begin swipe phase)
         startNewRound(sessionName);
+        if (getContext(sessionName) == context && context.getPhaseManager().isPhase(GamePhase.SWIPE)
+                && context.getGameState().isGameActive()) {
+            int playerCount = context.getGameState().getAllParticipatingPlayerIds().size();
+            messageUtils.broadcast("§6§l[Matchbox] §r§7Started session §a" + sessionName + " §7with §e"
+                    + playerCount + (playerCount == 1 ? " §7player" : " §7players"));
+        }
     }
 
     /**

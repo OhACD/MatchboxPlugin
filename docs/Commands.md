@@ -33,8 +33,8 @@ Manage your own nickname. Non-admins cannot change or reset a nickname during an
 
 ### Session Management
 
-- `/matchbox start <session>`: Create a waiting session and join it.
-- `/matchbox begin <session>`: Start a waiting session that meets the player and spawn requirements.
+- `/matchbox start <session>`: Create a waiting session, join it, and announce how to join it server-wide.
+- `/matchbox begin <session>`: Start a waiting session that meets the player and spawn requirements. The server announces the session name and player count once; phase notices go only to players in the session who are playing that phase.
 - `/matchbox stop <session>`: End and remove a session, including normal cleanup for an active game.
 - `/matchbox remove <session>`: Remove the session record without the normal active-game teardown. Use `stop` for active games.
 
