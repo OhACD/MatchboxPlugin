@@ -16,6 +16,7 @@ import com.ohacd.matchbox.game.cosmetic.SkinManager;
 import com.ohacd.matchbox.game.hologram.HologramManager;
 import com.ohacd.matchbox.game.lifecycle.GameLifecycleManager;
 import com.ohacd.matchbox.game.logging.SessionFlowLogger;
+import com.ohacd.matchbox.game.phase.DiscussionNameTags;
 import com.ohacd.matchbox.game.phase.DiscussionPhaseHandler;
 import com.ohacd.matchbox.game.phase.PhaseManager;
 import com.ohacd.matchbox.game.phase.SwipePhaseHandler;
@@ -38,6 +39,7 @@ import com.ohacd.matchbox.game.utils.Managers.NameTagManager;
 import com.ohacd.matchbox.game.vote.DynamicVotingThreshold;
 import com.ohacd.matchbox.game.vote.VoteManager;
 import com.ohacd.matchbox.game.win.WinConditionChecker;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -66,6 +68,7 @@ public class GameManager implements GameActionPort {
     private final RoleRevealScreen roleRevealScreen;
     private final SwipePhaseHandler swipePhaseHandler;
     private final DiscussionPhaseHandler discussionPhaseHandler;
+    private final DiscussionNameTags discussionNameTags;
     private final VotingPhaseHandler votingPhaseHandler;
     private final InventoryManager inventoryManager;
     private final ConfigManager configManager;
@@ -122,6 +125,9 @@ public class GameManager implements GameActionPort {
         this.roleRevealScreen = new RoleRevealScreen(messageUtils);
         this.swipePhaseHandler = new SwipePhaseHandler(plugin, messageUtils);
         this.discussionPhaseHandler = new DiscussionPhaseHandler(plugin, messageUtils, configManager);
+        this.discussionNameTags = new DiscussionNameTags(plugin,
+                player -> nickManager == null ? Component.text(player.getName()) : nickManager.getOverheadName(player),
+                spectators::getSessionName);
         this.votingPhaseHandler = new VotingPhaseHandler(plugin, messageUtils);
         this.inventoryManager = new InventoryManager(plugin);
         this.skinManager = new SkinManager(plugin);
@@ -289,6 +295,7 @@ public class GameManager implements GameActionPort {
 
         SessionGameContext context = activeSessions.remove(sessionName);
         if (context != null) {
+            discussionNameTags.stop(sessionName);
             // Remove all players belonging to this session from the reverse index.
             for (UUID uuid : context.getGameState().getAllParticipatingPlayerIds()) {
                 playerSessionIndex.remove(uuid);
@@ -357,6 +364,7 @@ public class GameManager implements GameActionPort {
      */
     public void emergencyCleanup() {
         plugin.getLogger().warning("Performing emergency cleanup of all game sessions...");
+        discussionNameTags.clear();
 
         // Get all session names before clearing
         Set<String> sessionNames = new HashSet<>(activeSessions.keySet());
@@ -621,6 +629,7 @@ public class GameManager implements GameActionPort {
         PhaseManager phaseManager = context.getPhaseManager();
 
         phaseManager.setPhase(GamePhase.SWIPE);
+        discussionNameTags.stop(sessionName);
         plugin.getLogger().info("Starting swipe phase for session '" + sessionName + "' - Round " + gameState.getCurrentRound());
         sessionFlowLogger.record(sessionName, "PHASE", "Swipe phase started", null, null, Map.of("round", String.valueOf(gameState.getCurrentRound())));
 
@@ -1187,15 +1196,16 @@ public class GameManager implements GameActionPort {
             gameState.removePendingDeath(victimId);
         }
 
-        // Collect alive players for discussion (no nametag/skin changes here)
+        if (getContext(sessionName) != context) {
+            return; // Applying pending deaths may have ended the game.
+        }
+
+        // Collect alive players for the pre-discussion countdown.
         Collection<Player> alivePlayersForDiscussion = new ArrayList<>();
-        if (alivePlayerIds != null) {
-            for (UUID playerId : alivePlayerIds) {
-                if (playerId == null) continue;
-                Player player = getPlayer(playerId);
-                if (player != null && player.isOnline()) {
-                    alivePlayersForDiscussion.add(player);
-                }
+        for (UUID playerId : gameState.getAlivePlayerIds()) {
+            Player player = getPlayer(playerId);
+            if (player != null && player.isOnline()) {
+                alivePlayersForDiscussion.add(player);
             }
         }
 
@@ -1229,13 +1239,22 @@ public class GameManager implements GameActionPort {
         final Map<Integer, Location> seatLocations = fetchSeatLocations(sessionName);
         final Location discussionLocation = context.getCurrentDiscussionLocation();
         final int discussionDuration = configManager.getDiscussionDuration();
+        final int round = gameState.getCurrentRound();
 
         // Delay teleportation and discussion start to give players time to read the elimination title
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (getContext(sessionName) != context || gameState.getCurrentRound() != round) {
+                return;
+            }
+            alivePlayersForDiscussion.removeIf(player -> !player.isOnline() || !gameState.isAlive(player.getUniqueId()));
             clearPreDiscussionEffects(alivePlayersForDiscussion);
+            if (!context.getPhaseManager().isPhase(GamePhase.DISCUSSION)) {
+                return;
+            }
             teleportPlayersToDiscussion(alivePlayersForDiscussion, seatLocations, discussionLocation, sessionName);
             // Start the discussion timer and supply callback to endDiscussionPhase
             discussionPhaseHandler.startDiscussionPhase(sessionName, discussionDuration, gameState.getAlivePlayerIds(), () -> endDiscussionPhase(sessionName), seatLocations);
+            discussionNameTags.start(context);
         }, 20L * 10); // 10-second delay before teleporting to discussion
     }
 
@@ -1413,6 +1432,7 @@ public class GameManager implements GameActionPort {
         PhaseManager phaseManager = context.getPhaseManager();
 
         phaseManager.setPhase(GamePhase.VOTING);
+        discussionNameTags.start(context);
         plugin.getLogger().info("Starting voting phase for session '" + sessionName + "' - Round " + gameState.getCurrentRound());
 
         // Clear all inventories first, then give ONLY voting papers
@@ -1818,16 +1838,6 @@ public class GameManager implements GameActionPort {
         // from GameState on every message (no cache to invalidate — see CHANGELOG 0.9.8).
         gameState.removeAlivePlayer(playerId);
 
-        // when a player gets eliminated: if they have a nick the custom-name is already
-        // visible above their head (real nametag stays hidden), otherwise reveal it normally
-        try {
-            if (nickManager == null || nickManager.getNick(playerId) == null) {
-                NameTagManager.showNameTag(player);
-            }
-        } catch (Exception e) {
-            plugin.getLogger().warning("Failed to show nametag for eliminated player " + player.getName() + ": " + e.getMessage());
-        }
-
         try {
             player.sendMessage("§cYou have been eliminated!");
         } catch (Exception e) {
@@ -2142,6 +2152,7 @@ public class GameManager implements GameActionPort {
         sessionFlowLogger.record(sessionName, "SESSION", "Session ending", null, null, Map.of("state", gameState.getDebugInfo()));
 
         // Restore all participating players' nametags, game modes, and inventories
+        discussionNameTags.stop(sessionName);
         Set<UUID> allParticipatingIds = gameState.getAllParticipatingPlayerIds();
         hunterVisionAdapter.stopVisionForPlayers(allParticipatingIds);
         if (allParticipatingIds != null) {
@@ -2249,6 +2260,11 @@ public class GameManager implements GameActionPort {
 
         plugin.getLogger().info("Game ended successfully for session: " + sessionName);
         sessionFlowLogger.record(sessionName, "SESSION", "Session ended successfully", null, null, Collections.emptyMap());
+    }
+
+    public void restoreAllNameTags() {
+        discussionNameTags.clear();
+        NameTagManager.restoreAllNameTags();
     }
 
     /**

@@ -8,6 +8,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ### Added
 
+- **Overhead player names in Discussion and Voting** — living players show their Matchbox nickname, if applied, or their Minecraft username. Names stay hidden during Swipe.
 - **Live session spectating** — players can use `/mb spectate <session>` to watch a running game from its arena without joining the roster. Use `/mb leave` to return.
 - **Mid-round elimination for testing** — admins can use `/mb debug eliminate <player>` to make an online player a spectator immediately. Add `defer-win` to wait until the end of voting before checking for a winner.
 

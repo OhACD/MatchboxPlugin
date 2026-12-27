@@ -29,7 +29,7 @@ Disconnecting also removes you from any waiting sessions you joined. Waiting ses
 List nonempty waiting and active sessions.
 
 ### `/matchbox nick [name|random|reset]`
-Manage your own nickname. Non-admins cannot change or reset a nickname during an active game.
+Manage your own nickname. In Discussion and Voting, other players see your active nickname above your head instead of your Minecraft username. Non-admins cannot change or reset a nickname during an active game.
 
 ## Admin Commands
 

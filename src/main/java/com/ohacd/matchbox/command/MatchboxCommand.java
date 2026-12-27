@@ -8,7 +8,6 @@ import com.ohacd.matchbox.game.nick.RandomNickGenerator;
 import com.ohacd.matchbox.game.session.GameSession;
 import com.ohacd.matchbox.game.session.SessionManager;
 import com.ohacd.matchbox.game.utils.GamePhase;
-import com.ohacd.matchbox.game.utils.Managers.NameTagManager;
 
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -612,7 +611,7 @@ public class MatchboxCommand {
         }
 
         sender.sendMessage("§eRestoring all nametags and cleaning up teams...");
-        NameTagManager.restoreAllNameTags();
+        gameManager.restoreAllNameTags();
         sender.sendMessage("§aCleanup complete! All nametags restored.");
         return true;
     }

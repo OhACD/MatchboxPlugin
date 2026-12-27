@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>Chat display name ({@link Player#setDisplayName})</li>
  *   <li>Tab-list name ({@link Player#setPlayerListName})</li>
- *   <li>Above-head custom name ({@link Player#customName} + {@link Player#setCustomNameVisible})</li>
+ *   <li>Overhead labels during Discussion and Voting</li>
  * </ul>
  * All three are restored to the real username when the session ends.
  */
@@ -47,6 +47,7 @@ public final class NickManager {
 
     private final Plugin plugin;
     private final Map<UUID, String> nicks = new ConcurrentHashMap<>();
+    private final Map<UUID, Component> appliedNicks = new ConcurrentHashMap<>();
     private File nickFile;
     private YamlConfiguration nickConfig;
 
@@ -199,9 +200,7 @@ public final class NickManager {
      * Applies the player's stored nick if it is not already taken by another player
      * in the same session.
      *
-     * <p>Sets the display name, tab-list name, and above-head custom name.
-     * The above-head custom name is only visible because {@link com.ohacd.matchbox.game.utils.Managers.NameTagManager}
-     * hides the real username via a scoreboard team during the game.
+     * <p>Sets the display and tab-list names and supplies the name for phase labels.
      *
      * @param player     the player to nick
      * @param takenLower lower-case nicks already active in the session (must NOT include this player's own nick)
@@ -216,22 +215,21 @@ public final class NickManager {
         player.displayName(component);
         player.playerListName(component);
 
-        // Above-head custom name — visible while the real nametag is hidden by the scoreboard team
-        player.customName(component);
-        player.setCustomNameVisible(true);
+        appliedNicks.put(player.getUniqueId(), component);
 
         return true;
     }
 
-    /**
-     * Resets the player's display name, tab-list name, and above-head custom name
-     * back to their real username.
-     */
+    public Component getOverheadName(Player player) {
+        Component nick = appliedNicks.get(player.getUniqueId());
+        return nick != null ? nick : Component.text(player.getName());
+    }
+
+    /** Resets the player's display, tab-list, and phase label names to their real username. */
     public void restoreNick(Player player) {
         Component baseName = Component.text(player.getName());
         player.displayName(baseName);
         player.playerListName(baseName);
-        player.customName(null);
-        player.setCustomNameVisible(false);
+        appliedNicks.remove(player.getUniqueId());
     }
 }
