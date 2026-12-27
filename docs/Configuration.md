@@ -104,7 +104,7 @@ map:
   display-name: Creator Map
   creator: MapMaker
   schema-version: 1
-  plugin-version: '0.9.9'
+  plugin-version: '1.0.0'
 
 discussion:
   seat-spawns: [1]

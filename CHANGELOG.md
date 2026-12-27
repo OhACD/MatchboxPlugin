@@ -4,6 +4,8 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ## [1.0.0] - Unreleased
 
+**Home Strech** — Development build.
+
 ### Added
 
 - **Live session spectating** — players can use `/mb spectate <session>` to watch a running game from its arena without joining the roster. Use `/mb leave` to return.

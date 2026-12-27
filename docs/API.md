@@ -8,7 +8,7 @@ Download the Matchbox plugin JAR from [GitHub Releases](https://github.com/OhACD
 
 ```groovy
 dependencies {
-    compileOnly files('libs/Matchbox-0.9.9.jar') // Match the version installed on the server
+    compileOnly files('libs/Matchbox-1.0.0.jar') // Match the version installed on the server
 }
 ```
 
