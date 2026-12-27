@@ -11,6 +11,8 @@ import com.ohacd.matchbox.game.utils.GamePhase;
 import com.ohacd.matchbox.game.utils.Role;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -20,9 +22,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AbilityManagerTest {
@@ -45,6 +50,7 @@ class AbilityManagerTest {
         when(gameManager.getContextForPlayer(playerId)).thenReturn(context);
         when(context.getGameState()).thenReturn(gameState);
         when(gameState.isGameActive()).thenReturn(true);
+        when(gameState.isAlive(playerId)).thenReturn(true);
         when(context.getSessionName()).thenReturn("ability-session");
         when(gameManager.getSessionAbilityHandlers("ability-session")).thenReturn(List.of(new SessionAbilityHandler() {
             @Override
@@ -83,6 +89,7 @@ class AbilityManagerTest {
         when(gameManager.getContextForPlayer(playerId)).thenReturn(context);
         when(context.getGameState()).thenReturn(gameState);
         when(gameState.isGameActive()).thenReturn(true);
+        when(gameState.isAlive(playerId)).thenReturn(true);
         when(context.getSessionName()).thenReturn("ability-session");
         when(gameManager.getSessionForAbilityRouting("ability-session")).thenReturn(gameSession);
         when(gameManager.getSessionAbilityHandlers("ability-session")).thenReturn(List.of(
@@ -152,5 +159,36 @@ class AbilityManagerTest {
         abilityManager.handleInventoryClick(event);
 
         assertThat(invoked).isTrue();
+    }
+
+    @Test
+    @DisplayName("Should not route abilities for eliminated spectators")
+    void shouldNotRouteAbilitiesForEliminatedSpectators() {
+        GameManager gameManager = mock(GameManager.class);
+        AbilityManager abilityManager = new AbilityManager(gameManager);
+        AbilityHandler ability = mock(AbilityHandler.class);
+        abilityManager.registerAbility(ability);
+        InventoryClickEvent click = mock(InventoryClickEvent.class);
+        PlayerInteractEvent interact = mock(PlayerInteractEvent.class);
+        PlayerInteractEntityEvent interactEntity = mock(PlayerInteractEntityEvent.class);
+        Player player = mock(Player.class);
+        SessionGameContext context = mock(SessionGameContext.class);
+        GameState gameState = mock(GameState.class);
+        UUID playerId = UUID.randomUUID();
+
+        when(click.getWhoClicked()).thenReturn(player);
+        when(interact.getPlayer()).thenReturn(player);
+        when(interactEntity.getPlayer()).thenReturn(player);
+        when(player.getUniqueId()).thenReturn(playerId);
+        when(gameManager.getContextForPlayer(playerId)).thenReturn(context);
+        when(context.getGameState()).thenReturn(gameState);
+        when(gameState.isGameActive()).thenReturn(true);
+
+        abilityManager.handleInventoryClick(click);
+        abilityManager.handlePlayerInteract(interact);
+        abilityManager.handlePlayerInteractEntity(interactEntity);
+
+        verifyNoInteractions(ability);
+        verify(gameManager, never()).getSessionAbilityHandlers(anyString());
     }
 }

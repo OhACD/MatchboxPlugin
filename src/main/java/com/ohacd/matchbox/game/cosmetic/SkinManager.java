@@ -339,7 +339,8 @@ public class SkinManager {
 
         Runnable task = () -> {
             for (Player viewer : Bukkit.getOnlinePlayers()) {
-                if (viewer.equals(player)) {
+                // Skip viewers that cannot see the player (e.g. spectators); showPlayer would reveal them.
+                if (viewer.equals(player) || !viewer.canSee(player)) {
                     continue;
                 }
                 viewer.hidePlayer(plugin, player);

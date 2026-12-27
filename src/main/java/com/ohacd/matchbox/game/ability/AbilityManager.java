@@ -219,6 +219,10 @@ public class AbilityManager {
         if (!context.getGameState().isGameActive()) {
             return null;
         }
+        // Eliminated players now spectate in adventure mode and can click; keep abilities for live players.
+        if (!context.getGameState().isAlive(playerId)) {
+            return null;
+        }
         return context;
     }
 

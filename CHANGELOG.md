@@ -11,6 +11,7 @@ All notable changes to the Matchbox plugin will be documented in this file.
 
 ### Changed
 
+- **Spectators are hidden flying players with a teleport compass** — eliminated players and `/mb spectate` watchers now use adventure mode with flight instead of Minecraft spectator mode. Nobody can see them, they can't be hurt or interact with the game, and right-clicking the compass in their last hotbar slot lists the session's live players to teleport to. Spectator chat is unchanged.
 - **Phase skipping can target a named session** — admins can use `/mb skip <session>` from anywhere, including the server console. `/mb skip` still skips the phase in the player's own game.
 - **Update checker only speaks up when there is an update** — players are no longer messaged on every join with "running the latest version" or "Could not fetch version info"; the join notice now appears only when a newer version is found on Modrinth. Failed checks are still logged to the console.
 - **Voting papers for larger sessions** — papers now fill the hotbar first, then the rows above it from left to right, up to 20 papers. The voting instructions tell players to open their inventory.

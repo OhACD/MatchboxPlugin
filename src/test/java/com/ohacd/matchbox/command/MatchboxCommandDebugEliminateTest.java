@@ -104,7 +104,7 @@ class MatchboxCommandDebugEliminateTest {
 
             assertThat(realDispatcher.execute(ELIMINATE + (deferWin ? " defer-win" : ""), source))
                     .isEqualTo(Command.SINGLE_SUCCESS);
-            verify(target).setGameMode(GameMode.SPECTATOR);
+            verify(target).setGameMode(GameMode.ADVENTURE);
             assertThat(context.getGameState().isAlive(targetId)).isFalse();
 
             if (deferWin) {

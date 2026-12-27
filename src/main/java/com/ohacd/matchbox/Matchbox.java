@@ -26,6 +26,7 @@ import com.ohacd.matchbox.game.utils.listeners.HitRevealListener;
 import com.ohacd.matchbox.game.utils.listeners.PotBreakProtectionListener;
 import com.ohacd.matchbox.game.utils.listeners.PlayerJoinListener;
 import com.ohacd.matchbox.game.utils.listeners.PlayerQuitListener;
+import com.ohacd.matchbox.game.utils.listeners.SpectatorListener;
 import com.ohacd.matchbox.game.utils.listeners.VoteItemListener;
 import com.ohacd.matchbox.game.utils.listeners.VotePaperListener;
 import com.ohacd.matchbox.game.nick.NickManager;
@@ -122,6 +123,7 @@ public final class Matchbox extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new VotePaperListener(gameManager), this);
         getServer().getPluginManager().registerEvents(new PlayerQuitListener(gameManager, sessionManager), this);
         getServer().getPluginManager().registerEvents(gameManager.getSpectators(), this);
+        getServer().getPluginManager().registerEvents(new SpectatorListener(gameManager.getSpectators(), this), this);
         
         // Register join listener for welcome messages
         getServer().getPluginManager().registerEvents(new PlayerJoinListener(this, versionChecker), this);

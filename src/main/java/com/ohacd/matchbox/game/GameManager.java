@@ -114,7 +114,7 @@ public class GameManager implements GameActionPort {
         this.plugin = plugin;
         this.hologramManager = hologramManager;
         this.sessionManager = sessionManager;
-        this.spectators = new SessionSpectators(plugin.getLogger());
+        this.spectators = new SessionSpectators(plugin, this::getLiveSpectatorTargets);
 
         // Initialize shared systems
         this.configManager = new ConfigManager(plugin);
@@ -205,6 +205,18 @@ public class GameManager implements GameActionPort {
 
     public boolean stopSpectating(Player player) {
         return spectators.leave(player);
+    }
+
+    private List<Player> getLiveSpectatorTargets(String sessionName) {
+        SessionGameContext context = getContext(sessionName);
+        if (context == null || !isSpectatable(context)) {
+            return List.of();
+        }
+        return context.getGameState().getAlivePlayerIds().stream()
+            .map(Bukkit::getPlayer)
+            .filter(player -> player != null && player.isOnline())
+            .sorted(Comparator.comparing(PlayerNameUtils::displayName, String.CASE_INSENSITIVE_ORDER))
+            .toList();
     }
 
     public Set<String> getSpectatableSessionNames() {
@@ -1822,11 +1834,14 @@ public class GameManager implements GameActionPort {
             plugin.getLogger().warning("Failed to send elimination message to " + player.getName() + ": " + e.getMessage());
         }
 
-        // Set spectator mode
         try {
-            player.setGameMode(GameMode.SPECTATOR);
+            if (spectators.makeGhost(player, sessionName)) {
+                player.sendMessage("§7You are now spectating. Right-click the compass to teleport to live players.");
+            } else {
+                plugin.getLogger().warning("Could not put eliminated player " + player.getName() + " in adventure mode");
+            }
         } catch (Exception e) {
-            plugin.getLogger().warning("Failed to set spectator mode for " + player.getName() + ": " + e.getMessage());
+            plugin.getLogger().warning("Failed to make " + player.getName() + " a spectator: " + e.getMessage());
         }
 
         // Log elimination
@@ -1982,6 +1997,7 @@ public class GameManager implements GameActionPort {
         sessionFlowLogger.record(sessionName, "PLAYER", "Player removed from game: " + player.getName(), playerId, null, Collections.emptyMap());
 
         // Restore nametag and cosmetic overrides
+        spectators.clearGhost(player);
         try {
             if (hasNickSystem()) nickManager.restoreNick(player);
             NameTagManager.showNameTag(player);
@@ -2133,6 +2149,11 @@ public class GameManager implements GameActionPort {
                 if (playerId == null) continue;
                 Player player = getPlayer(playerId);
                 if (player != null && player.isOnline()) {
+                    try {
+                        spectators.clearGhost(player);
+                    } catch (Exception e) {
+                        plugin.getLogger().warning("Failed to clear spectator state for " + player.getName() + ": " + e.getMessage());
+                    }
                     try {
                         // Clear all game items first
                         inventoryManager.clearGameItems(player);

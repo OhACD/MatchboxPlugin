@@ -14,9 +14,12 @@ import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
 
 import java.util.List;
 import java.util.UUID;
@@ -26,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -41,11 +45,17 @@ class MatchboxCommandSpectateTest {
     private final AtomicReference<GameMode> mode = new AtomicReference<>(GameMode.CREATIVE);
     private GameManager games;
     private SessionManager sessions;
+    private Plugin plugin;
+    private MockedConstruction<ItemStack> items;
 
     @BeforeEach
     void setUp() {
         TestPluginFactory.setUpMockPlugin();
+        items = mockConstruction(ItemStack.class);
         var plugin = TestPluginFactory.getMockPlugin();
+        this.plugin = plugin;
+        MockBukkitFactory.registerMockPlayer(watcher);
+        MockBukkitFactory.registerMockPlayer(contestant);
         games = plugin.getGameManager();
         sessions = plugin.getSessionManager();
         home = locationInLoadedWorld("lobby");
@@ -67,6 +77,7 @@ class MatchboxCommandSpectateTest {
 
     @AfterEach
     void tearDown() {
+        items.close();
         TestPluginFactory.tearDownMockPlugin();
     }
 
@@ -75,7 +86,14 @@ class MatchboxCommandSpectateTest {
         assertThat(dispatcher.execute("matchbox spectate arena", source)).isEqualTo(1);
 
         verify(watcher).teleport(arena);
-        assertThat(watcher.getGameMode()).isEqualTo(GameMode.SPECTATOR);
+        assertThat(watcher.getGameMode()).isEqualTo(GameMode.ADVENTURE);
+        verify(watcher).setAllowFlight(true);
+        verify(watcher).setFlying(true);
+        verify(watcher).setCollidable(false);
+        verify(contestant).hidePlayer(plugin, watcher);
+        verify(watcher.getInventory()).clear();
+        verify(watcher.getInventory()).setItem(8, items.constructed().getLast());
+        assertThat(games.getSpectators().isGhost(watcher.getUniqueId())).isTrue();
         assertThat(sessions.getSession("Arena").getPlayerIds()).containsExactly(contestant.getUniqueId());
         assertThat(games.getContext("Arena").getGameState().getAllParticipatingPlayerIds()).containsExactly(contestant.getUniqueId());
         assertThat(games.getContextForPlayer(watcher.getUniqueId())).isNull();
@@ -86,7 +104,11 @@ class MatchboxCommandSpectateTest {
 
         verify(watcher).teleport(home);
         assertThat(watcher.getGameMode()).isEqualTo(GameMode.CREATIVE);
+        verify(contestant).showPlayer(plugin, watcher);
+        verify(watcher.getInventory()).setContents(any());
+        verify(watcher).setCollidable(true);
         assertThat(games.isSpectating(watcher)).isFalse();
+        assertThat(games.getSpectators().isGhost(watcher.getUniqueId())).isFalse();
     }
 
     @Test
@@ -123,7 +145,7 @@ class MatchboxCommandSpectateTest {
         when(source.getSender()).thenReturn(admin);
         dispatcher.execute("matchbox stop other", source);
         assertThat(games.getContext("Other")).isNull();
-        assertThat(watcher.getGameMode()).isEqualTo(GameMode.SPECTATOR);
+        assertThat(watcher.getGameMode()).isEqualTo(GameMode.ADVENTURE);
         verify(watcher).teleport(home);
 
         dispatcher.execute("matchbox stop arena", source);

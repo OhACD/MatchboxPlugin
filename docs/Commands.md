@@ -16,7 +16,9 @@ All commands can be used as:
 Join a waiting session. Games that have already started are not joinable.
 
 ### `/matchbox spectate <session>`
-Teleport to a running session's arena spawn in Minecraft spectator mode. You don't take up a player slot, get a role, or vote. Leave any game or waiting session before spectating.
+Teleport to a running session's arena spawn as a hidden spectator. You don't take up a player slot, get a role, or vote. Leave any game or waiting session before spectating.
+
+Spectators, including eliminated players, are in adventure mode with flight. Other players can't see them, and they can't take damage, interact with blocks or players, or pick up items. Right-click the compass in the last hotbar slot to teleport to a live player in the session.
 
 ### `/matchbox leave [session]`
 Leave your active game. To leave a waiting session, supply its name.
@@ -82,7 +84,7 @@ Run `clearspawns` or `clearseats` without arguments first, then repeat with `con
 
 - `/matchbox debug`: Print server-wide session debug state.
 - `/matchbox debugstart <session>`: Start for testing without enforcing the usual player minimum. The session still needs at least one player, cannot exceed the maximum, and must meet spawn requirements.
-- `/mb debug eliminate <player> [defer-win]` (`matchbox.admin`): Eliminate an online player by Minecraft account name and put them in spectator mode. Without `defer-win`, the game may end immediately. With it, Matchbox checks for a winner after resolving votes at the end of this round's voting phase.
+- `/mb debug eliminate <player> [defer-win]` (`matchbox.admin`): Eliminate an online player by Minecraft account name and make them a hidden spectator. Without `defer-win`, the game may end immediately. With it, Matchbox checks for a winner after resolving votes at the end of this round's voting phase.
 
 ## Permissions
 
