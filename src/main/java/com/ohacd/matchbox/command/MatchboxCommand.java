@@ -39,6 +39,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -100,7 +101,11 @@ public class MatchboxCommand {
                                                 .executes(ctx -> handleDebugEliminate(ctx.getSource().getSender(),
                                                         StringArgumentType.getString(ctx, "player"), true))))))
                 .then(Commands.literal("skip").requires(MatchboxCommand::isAdmin)
-                        .executes(run((sender, args) -> handleSkip(sender), "skip")))
+                        .executes(ctx -> handleSkip(ctx.getSource().getSender(), null))
+                        .then(Commands.argument("session", StringArgumentType.word())
+                                .suggests((ctx, builder) -> suggestSessionNames(gameManager.getActiveSessionNames(), builder))
+                                .executes(ctx -> handleSkip(ctx.getSource().getSender(),
+                                        StringArgumentType.getString(ctx, "session")))))
                 .then(createNickCommand())
                 .build();
     }
@@ -489,50 +494,47 @@ public class MatchboxCommand {
         sender.sendMessage("§e/mb setup clearseats [confirm] §7- Clear all seats in current world map config");
     }
 
-    private boolean handleSkip(CommandSender sender) {
-        if (!sender.hasPermission("matchbox.admin")) {
-            sender.sendMessage("§cYou don't have permission to use this command.");
-            return true;
-        }
-
-        if (!(sender instanceof Player)) {
-            sender.sendMessage("§cThis command can only be used by players.");
-            return true;
-        }
-
-        Player player = (Player) sender;
-        
-        // Find which session the player is in
-        SessionGameContext context = gameManager.getContextForPlayer(player.getUniqueId());
-        if (context == null) {
-            sender.sendMessage("§cYou are not in an active game.");
-            return true;
-        }
-        
-        String sessionName = context.getSessionName();
-        GamePhase currentPhase = context.getPhaseManager().getCurrentPhase();
-
-        if (currentPhase == GamePhase.WAITING) {
-            sender.sendMessage("§cNo active game to skip phases in.");
-            return true;
-        }
-
-        sender.sendMessage("§eForce-skipping current phase: " + currentPhase + " in session: " + sessionName);
-
-        // Force end current phase by cancelling timers and calling callbacks
-        if (currentPhase == GamePhase.SWIPE) {
-            gameManager.endSwipePhase(sessionName);
-        } else if (currentPhase == GamePhase.DISCUSSION) {
-            // End discussion phase and move to voting
-            gameManager.endDiscussionPhase(sessionName);
-        } else if (currentPhase == GamePhase.VOTING) {
-            // End voting phase and move to next round or end game
-            gameManager.endVotingPhase(sessionName);
+    private int handleSkip(CommandSender sender, String requestedSession) {
+        SessionGameContext context;
+        if (requestedSession != null) {
+            GameSession session = sessionManager.getSession(requestedSession);
+            context = session != null && session.isActive() ? gameManager.getContext(session.getName()) : null;
+            if (context == null) {
+                sender.sendMessage("§cNo running session named '" + requestedSession + "'.");
+                return 0;
+            }
         } else {
-            sender.sendMessage("§cCannot skip phase: " + currentPhase);
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage("§cUsage: /matchbox skip <session>");
+                return 0;
+            }
+            context = gameManager.getContextForPlayer(player.getUniqueId());
+            if (context == null) {
+                sender.sendMessage("§cYou are not in an active game.");
+                return 0;
+            }
         }
 
-        return true;
+        GamePhase currentPhase = context.getPhaseManager().getCurrentPhase();
+        Consumer<String> endPhase;
+        switch (currentPhase) {
+            case SWIPE -> endPhase = gameManager::endSwipePhase;
+            case DISCUSSION -> endPhase = gameManager::endDiscussionPhase;
+            case VOTING -> endPhase = gameManager::endVotingPhase;
+            case WAITING -> {
+                sender.sendMessage("§cNo active game to skip phases in.");
+                return 0;
+            }
+            default -> {
+                sender.sendMessage("§cCannot skip phase: " + currentPhase);
+                return 0;
+            }
+        }
+
+        String sessionName = context.getSessionName();
+        sender.sendMessage("§eForce-skipping current phase: " + currentPhase + " in session: " + sessionName);
+        endPhase.accept(sessionName);
+        return Command.SINGLE_SUCCESS;
     }
 
     private boolean handleDebug(CommandSender sender) {
@@ -1442,7 +1444,7 @@ public class MatchboxCommand {
         sender.sendMessage("§e/matchbox debug §7- Show debug info (admin only)");
         sender.sendMessage("§e/matchbox debug eliminate <player> [defer-win] §7- Eliminate a player; optionally delay win checks until voting ends (admin only)");
         sender.sendMessage("§e/matchbox debugstart <name> §7- Force begin with debug override (admin only)");
-        sender.sendMessage("§e/matchbox skip §7- Skip current phase (admin only)");
+        sender.sendMessage("§e/matchbox skip [session] §7- Skip the current phase in your game or a named session (admin only)");
     }
 
     // =========================================================

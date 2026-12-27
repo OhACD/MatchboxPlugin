@@ -74,7 +74,7 @@ Run `clearspawns` or `clearseats` without arguments first, then repeat with `con
 ### Other Admin Commands
 
 - `/matchbox setdiscussion <session>`: Set session discussion location
-- `/matchbox skip`: Skip current phase
+- `/matchbox skip [session]`: Skip the current phase of a running session. Admins can target any running session by name, regardless of which game they're in. Without a name, the command targets the player's own game. The server console must supply a session name.
 - `/matchbox cleanup`: Emergency nametag restore
 - `/matchbox nick <player> <nick>`, `/matchbox nick random <player>`, and `/matchbox nick reset <player>`: Manage another player's nickname.
 
