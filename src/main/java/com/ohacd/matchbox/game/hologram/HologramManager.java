@@ -70,8 +70,6 @@ public class HologramManager {
             stand.setCustomNameVisible(true);
 
             // Create the updating task and store the entry
-            HologramEntry entry = new HologramEntry(stand, null);
-
             BukkitRunnable task = new BukkitRunnable() {
                 int remaining = ticks;
 
@@ -81,8 +79,8 @@ public class HologramManager {
                         try {
                             if (!stand.isDead()) stand.remove();
                         } catch (Exception ignored) {}
-                        // Only remove the map entry if it still maps to this entry (avoid removing newer entries)
-                        active.remove(id, entry);
+                        // Only remove the map entry if it still maps to this stand (avoid removing newer entries)
+                        active.computeIfPresent(id, (key, current) -> current.stand == stand ? null : current);
                         cancel();
                         return;
                     }

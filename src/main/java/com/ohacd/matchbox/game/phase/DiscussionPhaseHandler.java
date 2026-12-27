@@ -110,9 +110,9 @@ public class DiscussionPhaseHandler {
                 if (secs <= 0) {
                     cancel();
                     discussionTasks.remove(sessionKey);
-                    currentPlayerIds.remove(sessionKey);
                     plugin.getLogger().info("Discussion phase ended naturally for session: " + sessionKey);
                     clearActionBars(sessionKey);
+                    currentPlayerIds.remove(sessionKey);
                     onPhaseEnd.run();
                     return;
                 }

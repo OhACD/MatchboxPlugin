@@ -117,10 +117,15 @@ public final class PhaseController {
     }
     
     /**
-     * Forces the game to a specific phase.
+     * Forces the game to a specific phase by ending phases in the normal order
+     * (swipe, discussion, voting, next round's swipe) until the target is reached.
+     * Each step runs that phase's usual end-of-phase handling, so forcing past voting
+     * resolves the votes cast so far. Forcing the current phase advances a full cycle
+     * to the next round's occurrence of it.
      * 
-     * @param targetPhase the phase to force
-     * @return true if the phase was forced successfully
+     * @param targetPhase the phase to force ({@code SWIPE}, {@code DISCUSSION}, or {@code VOTING})
+     * @return true if the game is in the target phase afterwards; false if the target is
+     *         not a playable phase or the game ended before reaching it
      */
     public boolean forcePhase(@NotNull GamePhase targetPhase) {
         MatchboxAPI.requirePrimaryThread();
@@ -147,15 +152,26 @@ public final class PhaseController {
             return false;
         }
         
+        if (targetPhase != GamePhase.SWIPE && targetPhase != GamePhase.DISCUSSION && targetPhase != GamePhase.VOTING) {
+            logError("Cannot force phase: " + targetPhase);
+            return false;
+        }
+
         try {
-            // End current phase first
-            if (!endCurrentPhase(gameManager, currentPhase)) {
-                return false;
+            // A full cycle is at most three transitions; each one runs the normal phase flow.
+            for (int step = 0; step < 3; step++) {
+                if (!endCurrentPhase(gameManager, currentPhase)) {
+                    return false;
+                }
+                currentPhase = getCurrentPhase();
+                if (currentPhase == targetPhase) {
+                    return true;
+                }
+                if (currentPhase == null || currentPhase == GamePhase.ENDED) {
+                    return false;
+                }
             }
-            
-            // Start target phase
-            return startTargetPhase(gameManager, targetPhase);
-            
+            return false;
         } catch (Exception e) {
             logError("Failed to force phase to " + targetPhase + ": " + e.getMessage());
             return false;
@@ -248,31 +264,6 @@ public final class PhaseController {
             }
         } catch (Exception e) {
             logError("Failed to end current phase " + currentPhase + ": " + e.getMessage());
-            return false;
-        }
-    }
-    
-    /**
-     * Starts the target phase.
-     */
-    private boolean startTargetPhase(@NotNull GameManager gameManager, @NotNull GamePhase targetPhase) {
-        try {
-            switch (targetPhase) {
-                case SWIPE:
-                    gameManager.startSwipePhase(sessionName);
-                    return true;
-                case DISCUSSION:
-                    // Discussion phase is started automatically after swipe ends
-                    return true;
-                case VOTING:
-                    // Voting phase is started automatically after discussion ends
-                    return true;
-                default:
-                    logError("Cannot start phase: " + targetPhase);
-                    return false;
-            }
-        } catch (Exception e) {
-            logError("Failed to start target phase " + targetPhase + ": " + e.getMessage());
             return false;
         }
     }

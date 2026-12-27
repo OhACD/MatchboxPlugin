@@ -33,6 +33,10 @@ All notable changes to the Matchbox plugin will be documented in this file.
 - **Phase announcements leaked across sessions** — Swipe, Discussion, and Voting notices now go only to players in that phase. The server still announces new waiting rooms and now sends one notice with the session name and player count when a game begins.
 - **Disconnected players still counted in waiting sessions** — disconnecting now frees the player's slot and removes any waiting session they leave empty.
 - **Joining ignored the configured player limit** — `/mb join` now uses the same `session.max-players` as `/mb begin` and shows the effective limit when a session is full.
+- **Discussion action bars stayed on screen after discussion ended on its own** — they are now cleared when the timer runs out, as they already were when discussion was skipped.
+- **Swipe, cure, and delusion could target eliminated players** — these abilities now require a living participant, matching voting.
+- **Expired holograms were never removed from tracking** — the expiry task now removes the entry it created, so expired holograms no longer leak.
+- **`PhaseController.forcePhase` could leave the wrong phase or a stray timer** — forcing now steps through the normal phase order until it reaches the target. It returns `true` only if the game reaches that phase. Forcing Voting from Swipe now reaches Voting instead of stopping in Discussion. Forcing Swipe from Discussion now goes through voting into the next round instead of leaving the voting timer running, so that timer can no longer resolve votes during Swipe. The deprecated `ApiGameSession.forcePhase` follows the same rules.
 - **Update checker nagged newer builds to "update" to older ones** — versions are now compared numerically, so a server running a version newer than the latest Modrinth upload (e.g. right after a GitHub release) no longer tells players that the older version is "newer". Failed update checks now log a single warning instead of throwing a stack trace on every join.
 
 ## [0.9.9] - 2026-12-25

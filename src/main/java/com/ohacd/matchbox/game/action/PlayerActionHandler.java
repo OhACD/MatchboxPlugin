@@ -38,8 +38,9 @@ public class PlayerActionHandler {
         // Game must be active
         if (!gameState.isGameActive()) return;
         
-        // Both players must be in the same session
-        if (!gameState.getAllParticipatingPlayerIds().contains(target.getUniqueId())) {
+        // Target must be a living player in the same session
+        if (!gameState.getAllParticipatingPlayerIds().contains(target.getUniqueId())
+                || !gameState.isAlive(target.getUniqueId())) {
             return;
         }
         
@@ -98,8 +99,9 @@ public class PlayerActionHandler {
         // Game must be active
         if (!gameState.isGameActive()) return;
         
-        // Both players must be in the same session
-        if (!gameState.getAllParticipatingPlayerIds().contains(target.getUniqueId())) {
+        // Target must be a living player in the same session
+        if (!gameState.getAllParticipatingPlayerIds().contains(target.getUniqueId())
+                || !gameState.isAlive(target.getUniqueId())) {
             return;
         }
         
@@ -244,8 +246,9 @@ public class PlayerActionHandler {
         // Game must be active
         if (!gameState.isGameActive()) return;
         
-        // Both players must be in the same session
-        if (!gameState.getAllParticipatingPlayerIds().contains(target.getUniqueId())) {
+        // Target must be a living player in the same session
+        if (!gameState.getAllParticipatingPlayerIds().contains(target.getUniqueId())
+                || !gameState.isAlive(target.getUniqueId())) {
             return;
         }
         
